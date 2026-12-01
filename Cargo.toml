@@ -27,7 +27,7 @@ rust-version = "1.89"
 [workspace.dependencies]
 # Geometry
 i_overlay = "9.0"
-rstar = "0.13"
+rstar = "0.14"
 
 # Serialization
 serde = { version = "1.0", features = ["derive"] }
