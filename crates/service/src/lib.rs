@@ -69,6 +69,9 @@ pub fn solve_2d_json(json_str: &str, target: ExecutionTarget) -> SolveResponse {
         }
     }
 
+    if let Err(error) = request.validate_sheets() {
+        return SolveResponse::refused(&error);
+    }
     let geometries = match Geometry2D::from_requests(request.geometries) {
         Ok(geometries) => geometries,
         Err(error) => return SolveResponse::refused(&error),
@@ -109,6 +112,11 @@ pub fn solve_2d_json(json_str: &str, target: ExecutionTarget) -> SolveResponse {
     };
 
     let nester = Nester2D::new(config);
+    if !request.additional_sheets.is_empty() {
+        return nester
+            .solve_sheet_inventory(&geometries, &boundary, &request.additional_sheets, None)
+            .unwrap_or_else(|error| SolveResponse::refused(&error));
+    }
     let solved = if multi_sheet {
         nester.solve_multi_strip(&geometries, &boundary)
     } else {
@@ -302,5 +310,61 @@ mod tests {
         assert_eq!(metadata["version"], API_VERSION);
         assert!(metadata["strategies"]["2d"].as_array().is_some());
         assert!(metadata["strategies"]["3d"].as_array().is_some());
+    }
+
+    /// Three 40 x 30 parts do not fit the 50 x 35 default sheet together, so the
+    /// solve takes the larger additional sheet for the rest.
+    fn inventory_request(extra: &str) -> String {
+        let part = |id: &str| format!(r#"{{"id":"{id}","polygon":[[0,0],[40,0],[40,30],[0,30]]}}"#);
+        format!(
+            r#"{{"geometries":[{},{},{}],"boundary":{{"width":50,"height":35}},{extra}"config":{{"strategy":"blf","multi_sheet":true}}}}"#,
+            part("a"),
+            part("b"),
+            part("c")
+        )
+    }
+
+    #[test]
+    fn solves_with_additional_sheets_and_reports_each_sheet() {
+        let request = inventory_request(r#""additional_sheets":[{"id":"big","width":90,"height":35}],"#);
+        let response = solve_2d_json(&request, ExecutionTarget::Native);
+        assert!(response.success, "{:?}", response.error);
+        assert_eq!(response.placements.len(), 3);
+        assert_eq!(response.sheets.len(), response.sheets_used);
+        assert!(response.sheets.iter().any(|s| s.source_id.as_deref() == Some("big")));
+        // Every sheet names its real size; the default copy is 50 x 35.
+        for s in &response.sheets {
+            let expected = if s.source_id.is_some() { (90.0, 35.0) } else { (50.0, 35.0) };
+            assert_eq!((s.width, s.height), expected);
+        }
+    }
+
+    #[test]
+    fn a_mixed_sheet_result_passes_the_layout_check() {
+        let request = inventory_request(r#""additional_sheets":[{"id":"big","width":90,"height":35}],"#);
+        let response = solve_2d_json(&request, ExecutionTarget::Native);
+        assert!(response.success, "{:?}", response.error);
+        let check = serde_json::json!({
+            "problem": serde_json::from_str::<serde_json::Value>(&request).unwrap(),
+            "solve_result": serde_json::to_value(&response).unwrap(),
+        });
+        let verdict = check_2d(serde_json::from_value(check).expect("check request"));
+        assert!(verdict.success, "{:?}", verdict.error);
+        assert!(verdict.violations.is_empty(), "{:?}", verdict.violations);
+    }
+
+    #[test]
+    fn refuses_bad_inventories() {
+        for extra in [
+            r#""additional_sheets":[{"id":"x","width":0,"height":10}],"#,
+            r#""additional_sheets":[{"id":"x","width":10,"height":10},{"id":"x","width":20,"height":20}],"#,
+            r#""additional_sheets":[{"id":" ","width":10,"height":10}],"#,
+        ] {
+            let response = solve_2d_json(&inventory_request(extra), ExecutionTarget::Native);
+            assert!(!response.success, "{extra} should be refused");
+        }
+        // Additional sheets need multi_sheet.
+        let request = r#"{"geometries":[{"id":"a","polygon":[[0,0],[5,0],[5,5],[0,5]]}],"boundary":{"width":10,"height":10},"additional_sheets":[{"id":"x","width":10,"height":10}]}"#;
+        assert!(!solve_2d_json(request, ExecutionTarget::Native).success);
     }
 }
