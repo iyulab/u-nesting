@@ -1,5 +1,31 @@
 {
   "$defs": {
+    "AdditionalSheetRequest": {
+      "additionalProperties": false,
+      "description": "One physical rectangular sheet in a mixed-sheet inventory.",
+      "properties": {
+        "height": {
+          "description": "Positive finite height.",
+          "format": "double",
+          "type": "number"
+        },
+        "id": {
+          "description": "Unique request-local identifier.",
+          "type": "string"
+        },
+        "width": {
+          "description": "Positive finite width.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
     "Boundary2DRequest": {
       "additionalProperties": false,
       "description": "2D boundary request.",
@@ -1483,6 +1509,13 @@
       "additionalProperties": false,
       "description": "Request for 2D nesting.\n\nAll geometry is pre-flattened polylines (vertex arrays): curves (arcs,\nBéziers) are flattened to vertices with a tolerance before submitting.\nCoordinates are unitless — the caller chooses the unit (e.g. mm), and every\nlength in a request is in that one unit.",
       "properties": {
+        "additional_sheets": {
+          "description": "Additional rectangular sheets, each available once. The boundary is\nreusable; requires `config.multi_sheet`. Omit for legacy uniform sheets.",
+          "items": {
+            "$ref": "#/$defs/AdditionalSheetRequest"
+          },
+          "type": "array"
+        },
         "boundary": {
           "$ref": "#/$defs/Boundary2DRequest",
           "description": "Boundary definition."
@@ -1595,6 +1628,41 @@
       ],
       "type": "object"
     },
+    "SheetResponse": {
+      "additionalProperties": false,
+      "description": "The actual rectangle used by a mixed-sheet placement.",
+      "properties": {
+        "height": {
+          "description": "Used sheet height.",
+          "format": "double",
+          "type": "number"
+        },
+        "sheet_index": {
+          "description": "Contiguous zero-based placement sheet index.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "source_id": {
+          "description": "Additional input ID, or null for a reusable default copy.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "width": {
+          "description": "Used sheet width.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "sheet_index",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
     "SkippedContourResponse": {
       "additionalProperties": false,
       "description": "A contour left out of the cutting sequence.",
@@ -1688,6 +1756,13 @@
           "description": "Placements.",
           "items": {
             "$ref": "#/$defs/PlacementResponse"
+          },
+          "type": "array"
+        },
+        "sheets": {
+          "description": "Actual sheet dimensions for mixed-sheet results; empty for legacy solves.",
+          "items": {
+            "$ref": "#/$defs/SheetResponse"
           },
           "type": "array"
         },

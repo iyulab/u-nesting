@@ -181,10 +181,174 @@ pub struct Request2D {
     /// Boundary definition.
     pub boundary: Boundary2DRequest,
 
+    /// Additional rectangular sheets, each available once. The boundary is
+    /// reusable; requires `config.multi_sheet`. Omit for legacy uniform sheets.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "tsify", tsify(optional))]
+    pub additional_sheets: Vec<AdditionalSheetRequest>,
+
     /// Configuration.
     #[serde(default)]
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub config: Option<ConfigRequest>,
+}
+
+/// One physical rectangular sheet in a mixed-sheet inventory.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "tsify", derive(tsify::Tsify))]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct AdditionalSheetRequest {
+    /// Unique request-local identifier.
+    pub id: String,
+    /// Positive finite width.
+    pub width: f64,
+    /// Positive finite height.
+    pub height: f64,
+}
+
+/// The actual rectangle used by a mixed-sheet placement.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "tsify", derive(tsify::Tsify))]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct SheetResponse {
+    /// Contiguous zero-based placement sheet index.
+    pub sheet_index: usize,
+    /// Additional input ID, or null for a reusable default copy.
+    pub source_id: Option<String>,
+    /// Used sheet width.
+    pub width: f64,
+    /// Used sheet height.
+    pub height: f64,
+}
+
+impl Request2D {
+    /// Validates optional mixed-sheet inventory, without changing legacy polygons.
+    pub fn validate_sheets(&self) -> crate::Result<()> {
+        if self.additional_sheets.is_empty() {
+            return Ok(());
+        }
+        if self.additional_sheets.len() > 100 {
+            return Err(Error::invalid_option(
+                "additional_sheets",
+                "At most 100 additional sheets are allowed.".into(),
+            ));
+        }
+        if !self
+            .config
+            .as_ref()
+            .and_then(|c| c.multi_sheet)
+            .unwrap_or(false)
+        {
+            return Err(Error::invalid_option(
+                "multi_sheet",
+                "Additional sheets require multi_sheet: true.".into(),
+            ));
+        }
+        let valid = |w: f64, h: f64| {
+            w.is_finite()
+                && h.is_finite()
+                && w > 0.0
+                && h > 0.0
+                && (w * h).is_finite()
+                && w * h > 0.0
+        };
+        if !matches!((self.boundary.width, self.boundary.height), (Some(w),Some(h)) if self.boundary.polygon.is_none() && valid(w,h))
+        {
+            return Err(Error::invalid_boundary(
+                Some("boundary"),
+                "Mixed sheets require a finite positive default rectangle.".into(),
+            ));
+        }
+        let mut ids = std::collections::HashSet::new();
+        for sheet in &self.additional_sheets {
+            if sheet.id.trim().is_empty()
+                || sheet.id.len() > 100
+                || sheet.id.chars().any(char::is_control)
+                || !ids.insert(&sheet.id)
+            {
+                return Err(Error::invalid_option("additional_sheets.id", "Sheet IDs must be unique, nonblank, at most 100 bytes and contain no control characters.".into()));
+            }
+            if !valid(sheet.width, sheet.height) {
+                return Err(Error::invalid_boundary(
+                    Some(&sheet.id),
+                    "Sheet dimensions and area must be finite and positive.".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Resolves and validates per-used-sheet inventory metadata.
+    pub fn sheet_boundaries(
+        &self,
+        response: &SolveResponse,
+    ) -> crate::Result<Vec<Boundary2DRequest>> {
+        self.validate_sheets()?;
+        let invalid = || {
+            Error::invalid_option(
+                "sheets",
+                "Result sheet metadata does not match the input inventory.".into(),
+            )
+        };
+        if response.sheets_used > 100
+            || response
+                .placements
+                .iter()
+                .any(|p| p.sheet_index >= response.sheets_used)
+        {
+            return Err(invalid());
+        }
+        if response.sheets.is_empty() {
+            if !self.additional_sheets.is_empty() && response.sheets_used != 0 {
+                return Err(invalid());
+            }
+            return Ok(vec![self.boundary.clone(); response.sheets_used]);
+        }
+        if response.sheets.len() != response.sheets_used {
+            return Err(invalid());
+        }
+        let mut used = std::collections::HashSet::new();
+        response
+            .sheets
+            .iter()
+            .enumerate()
+            .map(|(index, sheet)| {
+                let (w, h) = match &sheet.source_id {
+                    Some(id) => {
+                        let source = self
+                            .additional_sheets
+                            .iter()
+                            .find(|s| &s.id == id)
+                            .ok_or_else(invalid)?;
+                        if !used.insert(id) {
+                            return Err(invalid());
+                        }
+                        (Some(source.width), Some(source.height))
+                    }
+                    None => (self.boundary.width, self.boundary.height),
+                };
+                if sheet.sheet_index != index
+                    || self.boundary.polygon.is_some()
+                    || Some(sheet.width) != w
+                    || Some(sheet.height) != h
+                    || !sheet.width.is_finite()
+                    || !sheet.height.is_finite()
+                    || sheet.width <= 0.0
+                    || sheet.height <= 0.0
+                    || !response.placements.iter().any(|p| p.sheet_index == index)
+                {
+                    return Err(invalid());
+                }
+                Ok(Boundary2DRequest {
+                    width: w,
+                    height: h,
+                    polygon: None,
+                })
+            })
+            .collect()
+    }
 }
 
 /// Request for 3D bin packing.
@@ -464,6 +628,10 @@ pub struct SolveResponse {
 
     /// Number of sheets/bins used.
     pub sheets_used: usize,
+
+    /// Actual sheet dimensions for mixed-sheet results; empty for legacy solves.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sheets: Vec<SheetResponse>,
 
     /// Utilization ratio: the placed area over the area of the sheets taken
     /// (`sheets_used` × the boundary's area), in a single-sheet and a
@@ -783,6 +951,7 @@ impl From<crate::SolveResult<f64>> for SolveResponse {
                 .map(PlacementResponse::from)
                 .collect(),
             sheets_used: r.boundaries_used,
+            sheets: Vec::new(),
             utilization: r.utilization,
             total_requested: r.total_requested,
             unplaced: r.unplaced,
@@ -1450,6 +1619,7 @@ impl SolveResponse {
             details: Some(RefusalDetails::of(error)),
             placements: Vec::new(),
             sheets_used: 0,
+            sheets: Vec::new(),
             utilization: 0.0,
             total_requested: 0,
             unplaced: Vec::new(),
