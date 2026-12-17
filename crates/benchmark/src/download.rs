@@ -46,7 +46,7 @@ pub struct DatasetInfo {
     ///
     /// Source: Gardeyn & Wauters, *sparrow* (2025), arXiv:2509.13329, Table 3
     /// (best density sparrow produced, at least the previous best for every
-    /// instance). BLAZ and BALDACCI are not in that table and carry none.
+    /// instance). BLAZ is not in that table and carries none.
     pub best_known_density: &'static [(&'static str, f64)],
 }
 
@@ -60,8 +60,8 @@ pub const ESICUP_DATASETS: &[DatasetInfo] = &[
     },
     DatasetInfo {
         name: "BLAZ",
-        instances: &["blaz1", "blaz2", "blaz3"],
-        description: "Simple polygons, 7-28 items",
+        instances: &["blaz1"],
+        description: "Simple polygons",
         best_known_density: &[],
     },
     DatasetInfo {
@@ -117,12 +117,6 @@ pub const ESICUP_DATASETS: &[DatasetInfo] = &[
         instances: &["trousers"],
         description: "64 items, industrial clothing patterns",
         best_known_density: &[("trousers", 0.9262)],
-    },
-    DatasetInfo {
-        name: "BALDACCI",
-        instances: &["baldacci"],
-        description: "Alternative industrial dataset",
-        best_known_density: &[],
     },
 ];
 

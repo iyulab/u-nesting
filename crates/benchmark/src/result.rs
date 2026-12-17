@@ -46,6 +46,9 @@ pub struct RunResult {
     /// Rules the layout breaks according to the public checker (0 = valid)
     #[serde(default)]
     pub violations: usize,
+    /// Seed the run was given, if any
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<u64>,
     /// Placement coordinates (optional, for visualization)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placements: Option<Vec<PlacementInfo>>,
@@ -85,6 +88,7 @@ impl RunResult {
             best_known: None,
             gap_percent: None,
             violations: 0,
+            seed: None,
             placements: None,
         }
     }
@@ -98,6 +102,12 @@ impl RunResult {
     /// Sets how many rules the checker found the layout breaking.
     pub fn with_violations(mut self, violations: usize) -> Self {
         self.violations = violations;
+        self
+    }
+
+    /// Records the seed the run was given.
+    pub fn with_seed(mut self, seed: Option<u64>) -> Self {
+        self.seed = seed;
         self
     }
 

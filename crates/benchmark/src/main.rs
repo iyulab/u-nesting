@@ -86,6 +86,20 @@ enum Commands {
         #[arg(short, long, default_value = "60")]
         time_limit: u64,
 
+        /// Number of runs per configuration
+        #[arg(short, long, default_value = "1")]
+        runs: usize,
+
+        /// Let the time limit end every run, not each strategy's own
+        /// generation / iteration budget (equal time for every strategy)
+        #[arg(long)]
+        clock: bool,
+
+        /// Seed of the first run; each further run adds one. Unset: from
+        /// system entropy
+        #[arg(long)]
+        seed: Option<u64>,
+
         /// Output file for results (JSON)
         #[arg(short, long)]
         output: Option<PathBuf>,
@@ -323,6 +337,9 @@ fn main() -> anyhow::Result<()> {
             file,
             strategies,
             time_limit,
+            runs,
+            clock,
+            seed,
             output,
         } => {
             let parser = DatasetParser::new();
@@ -334,9 +351,16 @@ fn main() -> anyhow::Result<()> {
 
             let strategies: Vec<Strategy> = strategies.into_iter().map(Into::into).collect();
 
-            let config = BenchmarkConfig::new()
+            let mut config = BenchmarkConfig::new()
                 .with_strategies(strategies)
-                .with_time_limit(time_limit * 1000);
+                .with_time_limit(time_limit * 1000)
+                .with_runs_per_config(runs);
+            if clock {
+                config = config.with_clock_bound();
+            }
+            if let Some(seed) = seed {
+                config = config.with_seed(seed);
+            }
 
             let runner = BenchmarkRunner::new(config);
             let results = runner.run_dataset(&ds);

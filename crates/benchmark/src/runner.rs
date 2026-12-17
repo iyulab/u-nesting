@@ -24,6 +24,9 @@ pub struct BenchmarkConfig {
     pub max_generations: Option<u32>,
     /// SA/GDRR/ALNS iteration budget; `None` leaves it to each strategy.
     pub max_iterations: Option<u64>,
+    /// Seed of the first run; run `i` uses `seed + i`. `None` seeds every run
+    /// from system entropy.
+    pub seed: Option<u64>,
 }
 
 impl Default for BenchmarkConfig {
@@ -40,6 +43,7 @@ impl Default for BenchmarkConfig {
             population_size: None,
             max_generations: None,
             max_iterations: None,
+            seed: None,
         }
     }
 }
@@ -71,6 +75,12 @@ impl BenchmarkConfig {
         self
     }
 
+    /// Seeds the runs: run `i` (from 0) uses `seed + i`.
+    pub fn with_seed(mut self, seed: u64) -> Self {
+        self.seed = Some(seed);
+        self
+    }
+
     /// Sets the number of runs per configuration.
     pub fn with_runs_per_config(mut self, n: usize) -> Self {
         self.runs_per_config = n;
@@ -87,6 +97,7 @@ impl BenchmarkConfig {
             population_size: None,
             max_generations: None,
             max_iterations: None,
+            seed: None,
         }
     }
 
@@ -106,6 +117,7 @@ impl BenchmarkConfig {
             population_size: None,
             max_generations: None,
             max_iterations: None,
+            seed: None,
         }
     }
 }
@@ -159,6 +171,8 @@ impl BenchmarkRunner {
                 solver_config.population_size = self.config.population_size;
                 solver_config.max_generations = self.config.max_generations;
                 solver_config.max_iterations = self.config.max_iterations;
+                let seed = self.config.seed.map(|s| s + run_idx as u64);
+                solver_config.seed = seed;
 
                 let nester = Nester2D::new(solver_config);
 
@@ -229,6 +243,7 @@ impl BenchmarkRunner {
                         )
                         .with_utilization(density)
                         .with_violations(violations)
+                        .with_seed(seed)
                         .with_placements(placement_infos);
                         if let Some(n) = solve_result
                             .generations
