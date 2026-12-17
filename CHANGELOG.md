@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The minimum supported Rust version is 1.90 (it was 1.89): `rstar` 0.14 requires it.
+- Requires `rstar` 0.14 and u-metaheur 0.20.
 - The strategies that place by no-fit polygons (`nfp`, `ga`, `brkga`, `sa`, `gdrr`, `alns`) take the length of an
   edge once per edge, not once per pair of edges, when they look for where two outlines cross. Layouts are
   unchanged to the last bit. A 60-part `nfp` run takes about two thirds of the time natively and about a fifth of the

@@ -22,12 +22,12 @@ description = "Domain-agnostic 2D/3D spatial optimization engine"
 # crates.io allows at most 5 keywords — keep this list inheritable.
 keywords = ["nesting", "bin-packing", "geometry", "2d", "3d"]
 categories = ["algorithms", "mathematics", "science"]
-rust-version = "1.89"
+rust-version = "1.90"
 
 [workspace.dependencies]
 # Geometry
 i_overlay = "9.0"
-rstar = "0.13"
+rstar = "0.14"
 
 # Serialization
 serde = { version = "1.0", features = ["derive"] }

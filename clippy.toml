@@ -1,5 +1,5 @@
 # Clippy configuration
-msrv = "1.89"
+msrv = "1.90"
 cognitive-complexity-threshold = 30
 too-many-arguments-threshold = 10
 # `Error` carries the values behind a refusal as fields (a range's bounds and
