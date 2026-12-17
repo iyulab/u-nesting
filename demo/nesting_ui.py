@@ -808,12 +808,6 @@ def main():
 
     app = NestingApp(root)
 
-    # Load default file if exists
-    default_xml = Path(__file__).parent / "우등산업.XML"
-    if default_xml.exists():
-        root.after(100, lambda: app.load_xml_file(str(default_xml))
-                   if hasattr(app, 'load_xml_file') else None)
-
     root.mainloop()
 
 if __name__ == "__main__":

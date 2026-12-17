@@ -5,7 +5,7 @@ SigmaNest XML → U-Nesting JSON 변환기
 SigmaNest XML 파일을 파싱하여 U-Nesting JSON 포맷으로 변환
 
 Usage:
-    python sigmanest_to_json.py [input.xml] [output.json]
+    python sigmanest_to_json.py input.xml [output.json]
 """
 
 import json
@@ -257,14 +257,10 @@ def parts_to_unesting_json(parts: List[SigmaNestPart], sheet_height=500.0) -> di
 def main():
     import sys
 
-    script_dir = Path(__file__).parent
-    xml_path = script_dir / "우등산업.XML"
-    output_path = script_dir / "sigmanest_parts.json"
-
-    if len(sys.argv) > 1:
-        xml_path = Path(sys.argv[1])
-    if len(sys.argv) > 2:
-        output_path = Path(sys.argv[2])
+    if len(sys.argv) not in (2, 3):
+        sys.exit("usage: python sigmanest_to_json.py input.xml [output.json]")
+    xml_path = Path(sys.argv[1])
+    output_path = Path(sys.argv[2]) if len(sys.argv) > 2 else xml_path.with_suffix(".json")
 
     print("=" * 60)
     print("SigmaNest XML → U-Nesting JSON Converter")
