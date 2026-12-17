@@ -4,6 +4,7 @@ import { renderCutting } from './render_cutting.js';
 import { render3d } from './render3d.js';
 import { Viewport2D } from './viewport2d.js';
 import { buildControls } from './controls.js';
+import { STRATEGY_DIM, controlSpec, build2dRequest, build3dRequest, buildCuttingRequest } from './request.js';
 import { buildPartsEditor } from './partsEditor.js';
 import { downloadJson, downloadCanvasPng } from './exporter.js';
 
@@ -45,54 +46,29 @@ const tooltip = $('tooltip');
 let mode = '2d';
 let geometries = [];
 let boundary = {};
-let strategiesByDim = { '2d': [], '3d': [] };
+let catalog = { '2d': [], '3d': [] }; // available_strategies(): [{ name, reads }] per dimension
 const viewport = new Viewport2D();
 let lastRender = { hitItems: [], issues: [], sheets: [0] };
 let activeSheet = 0;
 let lastPayload = null; // { mode, request, response, cutting }
 
-// --- Mode config: controls spec + preset source ---
-const STRATEGY_DIM = { '2d': '2d', '3d': '3d', cutting: '2d' };
+// --- Mode config: preset source ---
 function presetSource() { return mode === '3d' ? presets3d : presets2d; }
 
-function controlSpec() {
-  if (mode === '3d') {
-    // Gravity/Stability are enforced as of 0.3.5: the solver drops boxes that float
-    // (gravity) or rest on too little base (stability). The effect is visible with the
-    // metaheuristic strategies (GA/SA/BRKGA), which may place unsupported boxes that the
-    // constraint then removes; BLF/EP pack bottom-up so they are unaffected.
-    return [
-      { key: 'time_limit_ms', label: 'Time limit (ms)', type: 'range', min: 100, max: 8000, step: 100, value: 2000 },
-      { key: 'gravity', label: 'Gravity', type: 'toggle', value: false },
-      { key: 'stability', label: 'Stability', type: 'toggle', value: false },
-      { key: 'max_mass', label: 'Max mass (0 = none)', type: 'number', min: 0, value: 0 },
-    ];
-  }
-  const base = [
-    { key: 'spacing', label: 'Spacing', type: 'range', min: 0, max: 10, step: 0.5, value: 2 },
-    { key: 'margin', label: 'Margin', type: 'range', min: 0, max: 20, step: 1, value: 0 },
-    { key: 'population_size', label: 'GA population', type: 'range', min: 10, max: 120, step: 10, value: 50 },
-    { key: 'max_generations', label: 'GA generations', type: 'range', min: 10, max: 300, step: 10, value: 100 },
-    { key: 'target_utilization', label: 'Target util (0 = off)', type: 'range', min: 0, max: 1, step: 0.05, value: 0 },
-    { key: 'time_limit_ms', label: 'Time limit (ms)', type: 'range', min: 100, max: 8000, step: 100, value: 2000 },
-    { key: 'rotations', label: 'Rotations', type: 'checks', options: [0, 90, 180, 270], value: [0, 90] },
-  ];
-  if (mode === 'cutting') {
-    base.push(
-      { key: 'kerf_width', label: 'Kerf width', type: 'range', min: 0, max: 3, step: 0.1, value: 0.5 },
-      { key: 'cut_speed', label: 'Cut speed', type: 'range', min: 10, max: 300, step: 10, value: 100 },
-      { key: 'rapid_speed', label: 'Rapid speed', type: 'range', min: 50, max: 1000, step: 50, value: 500 },
-    );
-  }
-  return base;
-}
-
 let controlState = {};
+
+// The controls follow the strategy: only the settings it reads are shown. A
+// setting hidden by one strategy keeps its value for the next that reads it.
+let chosen = {};
+function showControls() {
+  chosen = { ...chosen, ...controlState };
+  controlState = buildControls($('controls'), controlSpec(catalog, mode, $('strategy').value, chosen));
+}
 
 // --- Strategy dropdown ---
 function fillStrategies() {
   const dim = STRATEGY_DIM[mode];
-  const all = strategiesByDim[dim] || [];
+  const all = (catalog[dim] || []).map((s) => s.name);
   const valid = VALID[dim];
   const sel = $('strategy');
   sel.replaceChildren();
@@ -168,27 +144,12 @@ async function run() {
   } finally { btn.disabled = false; }
 }
 
-function build2dRequest() {
-  return {
-    geometries: geometries.map((g) => ({
-      ...g,
-      rotations: controlState.rotations,
-    })),
-    boundary,
-    config: {
-      strategy: $('strategy').value,
-      spacing: controlState.spacing,
-      margin: controlState.margin,
-      population_size: controlState.population_size,
-      max_generations: controlState.max_generations,
-      target_utilization: controlState.target_utilization > 0 ? controlState.target_utilization : undefined,
-      time_limit_ms: controlState.time_limit_ms,
-    },
-  };
+function request2d() {
+  return build2dRequest(catalog, mode, $('strategy').value, controlState, geometries, boundary);
 }
 
 async function run2d(metrics) {
-  const request = build2dRequest();
+  const request = request2d();
   const { ok, response, error } = await call('2d', request);
   if (!ok || !response.success) return showError(metrics, error || response.error);
   lastPayload = { mode: '2d', request, response };
@@ -200,18 +161,10 @@ async function run2d(metrics) {
 }
 
 async function runCutting(metrics) {
-  const request = build2dRequest();
+  const request = request2d();
   const solveRes = await call('2d', request);
   if (!solveRes.ok || !solveRes.response.success) return showError(metrics, solveRes.error || solveRes.response.error);
-  const cutReq = {
-    geometries: request.geometries,
-    solve_result: solveRes.response,
-    cutting_config: {
-      kerf_width: controlState.kerf_width,
-      cut_speed: controlState.cut_speed,
-      rapid_speed: controlState.rapid_speed,
-    },
-  };
+  const cutReq = buildCuttingRequest(controlState, request.geometries, solveRes.response);
   const cutRes = await call('cutting', cutReq);
   if (!cutRes.ok || !cutRes.response.success) return showError(metrics, cutRes.error || cutRes.response.error);
   lastPayload = { mode: 'cutting', request, response: solveRes.response, cutting: cutRes.response };
@@ -223,16 +176,7 @@ async function runCutting(metrics) {
 }
 
 async function run3d(metrics) {
-  const request = {
-    geometries,
-    boundary: {
-      ...boundary,
-      gravity: controlState.gravity,
-      stability: controlState.stability,
-      max_mass: controlState.max_mass > 0 ? controlState.max_mass : undefined,
-    },
-    config: { strategy: $('strategy').value, time_limit_ms: controlState.time_limit_ms },
-  };
+  const request = build3dRequest(catalog, $('strategy').value, controlState, geometries, boundary);
   const { ok, response, error } = await call('3d', request);
   if (!ok || !response.success) return showError(metrics, error || response.error);
   lastPayload = { mode: '3d', request, response };
@@ -368,13 +312,15 @@ function setMode(m) {
   $('metrics').textContent = 'Run to see results.';
   $('utilbar').hidden = true;
   $('sheetTabs').replaceChildren();
-  controlState = buildControls($('controls'), controlSpec());
   fillStrategies();
+  chosen = {}; controlState = {};
+  showControls();
   fillPresets();
   if (!is3d) drawEmpty();
 }
 document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 $('preset').addEventListener('change', (e) => applyPreset(e.target.value));
+$('strategy').addEventListener('change', showControls);
 $('run').addEventListener('click', run);
 
 // --- Load JSON ---
@@ -408,11 +354,7 @@ $('exportPng').addEventListener('click', () => {
   const meta = await call('meta');
   if (meta.ok) {
     $('version').textContent = 'v' + meta.version;
-    // The catalog lists each strategy with the settings it reads; the
-    // dropdown needs the names.
-    for (const dim of ['2d', '3d']) {
-      strategiesByDim[dim] = (meta.strategies[dim] || []).map((s) => s.name);
-    }
+    catalog = meta.strategies;
   }
   setMode('2d');
 })();

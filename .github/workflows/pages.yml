@@ -56,6 +56,12 @@ jobs:
       - name: Run JS unit tests
         run: node --test demo/web/test/*.test.mjs
 
+      # The requests the page sends, for every preset and strategy, through the
+      # module about to be published. A page whose Run button is refused must
+      # not be deployed.
+      - name: Run the page's requests through the built module
+        run: node --test demo/web/test/wasm_runtime_smoke.mjs
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

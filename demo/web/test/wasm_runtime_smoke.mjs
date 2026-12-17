@@ -12,11 +12,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { controlSpec, build2dRequest, build3dRequest, buildCuttingRequest } from '../request.js';
+import { presets2d, presets3d } from '../presets.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkgDir = process.env.PKG ?? resolve(here, '../pkg');
 const mod = await import(pathToFileURL(resolve(pkgDir, 'u_nesting_wasm.js')).href);
-const { default: init, solve_2d, solve_3d, available_strategies } = mod;
+const { default: init, solve_2d, solve_3d, optimize_cutting_path, available_strategies } = mod;
 await init({ module_or_path: readFileSync(resolve(pkgDir, 'u_nesting_wasm_bg.wasm')) });
 
 const STRATEGIES_2D = ['blf', 'nfp', 'ga', 'brkga', 'sa', 'gdrr', 'alns'];
@@ -145,4 +147,46 @@ test('a refused request throws with code and parameter', () => {
     () => solve_2d({ geometries: [], boundary: { width: 10, height: 10 } }),
     (e) => e instanceof Error && e.code === 'empty_input' && e.parameter === 'geometries',
   );
+});
+
+// The page's own requests: what the Run button sends for every preset and
+// strategy with the controls as they first appear. The page once sent every
+// setting to every strategy, and the solver refuses a setting the strategy does
+// not read -- the requests above, written for this file, could not show it.
+function shownValues(mode, strategy) {
+  const values = {};
+  for (const c of controlSpec(available_strategies(), mode, strategy)) values[c.key] = c.value;
+  return { ...values, time_limit_ms: 200 };
+}
+
+for (const strategy of STRATEGIES_2D) {
+  for (const [name, preset] of Object.entries(presets2d)) {
+    test(`page request 2d:${strategy}:${name} is answered`, () => {
+      const request = build2dRequest(available_strategies(), '2d', strategy, shownValues('2d', strategy),
+        preset.geometries, preset.boundary);
+      assert.ok(solve_2d(request).placements.length > 0);
+    });
+  }
+  test(`page request cutting:${strategy} is answered`, () => {
+    const { geometries, boundary } = presets2d.withHoles;
+    const values = shownValues('cutting', strategy);
+    const request = build2dRequest(available_strategies(), 'cutting', strategy, values, geometries, boundary);
+    const layout = solve_2d(request);
+    const path = optimize_cutting_path(buildCuttingRequest(values, request.geometries, layout));
+    assert.ok(path.sequence.length > 0);
+  });
+}
+
+for (const strategy of STRATEGIES_3D) {
+  test(`page request 3d:${strategy} is answered`, () => {
+    const { geometries, boundary } = presets3d.boxes;
+    const request = build3dRequest(available_strategies(), strategy, shownValues('3d', strategy), geometries, boundary);
+    assert.ok(solve_3d(request).placements.length > 0);
+  });
+}
+
+test('the page shows the population only to a strategy that reads it', () => {
+  const keys = (strategy) => controlSpec(available_strategies(), '2d', strategy).map((c) => c.key);
+  assert.ok(keys('ga').includes('population_size'));
+  assert.ok(!keys('nfp').includes('population_size'));
 });
