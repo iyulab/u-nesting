@@ -49,6 +49,9 @@ pub struct RunResult {
     /// Seed the run was given, if any
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed: Option<u64>,
+    /// Why the solver stopped (`TimeLimit`, `NoImprovement`, ...)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_reason: Option<String>,
     /// Placement coordinates (optional, for visualization)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub placements: Option<Vec<PlacementInfo>>,
@@ -89,6 +92,7 @@ impl RunResult {
             gap_percent: None,
             violations: 0,
             seed: None,
+            stop_reason: None,
             placements: None,
         }
     }
@@ -108,6 +112,12 @@ impl RunResult {
     /// Records the seed the run was given.
     pub fn with_seed(mut self, seed: Option<u64>) -> Self {
         self.seed = seed;
+        self
+    }
+
+    /// Records why the solver stopped.
+    pub fn with_stop_reason(mut self, reason: impl Into<String>) -> Self {
+        self.stop_reason = Some(reason.into());
         self
     }
 

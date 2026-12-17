@@ -244,6 +244,7 @@ impl BenchmarkRunner {
                         .with_utilization(density)
                         .with_violations(violations)
                         .with_seed(seed)
+                        .with_stop_reason(format!("{:?}", solve_result.stop_reason))
                         .with_placements(placement_infos);
                         if let Some(n) = solve_result
                             .generations
@@ -267,14 +268,15 @@ impl BenchmarkRunner {
 
                         if self.config.show_progress {
                             println!(
-                                "    Run {}: length={:.2}, placed={}/{}, strips={}, violations={}, time={}ms",
+                                "    Run {}: length={:.2}, placed={}/{}, strips={}, violations={}, time={}ms, stop={:?}",
                                 run_idx + 1,
                                 strip_length,
                                 solve_result.placements.len(),
                                 geometries.len(),
                                 solve_result.boundaries_used,
                                 violations,
-                                elapsed
+                                elapsed,
+                                solve_result.stop_reason
                             );
                         }
 
