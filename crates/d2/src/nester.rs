@@ -232,6 +232,270 @@ fn stop_phase(stop: StopReason) -> &'static str {
 }
 
 impl Nester2D {
+    /// Nests on a reusable default rectangle and additional one-use rectangles.
+    ///
+    /// Returns sheet-local placements and each used sheet's additional input
+    /// index (`None` denotes the default). Bounded candidate rollouts prioritize
+    /// placed instances, sheet count, then full-sheet area; not a global optimum.
+    pub fn solve_mixed_sheets(
+        &self,
+        geometries: &[Geometry2D],
+        default: &Boundary2D,
+        additional: &[Boundary2D],
+    ) -> Result<(SolveResult<f64>, Vec<Option<usize>>)> {
+        self.solve_mixed_sheets_reporting(geometries, default, additional, None)
+    }
+
+    /// Mixed-sheet solve with the same progress/cancellation hook as a single sheet.
+    pub fn solve_mixed_sheets_with_progress(
+        &self,
+        geometries: &[Geometry2D],
+        default: &Boundary2D,
+        additional: &[Boundary2D],
+        callback: ProgressCallback,
+    ) -> Result<(SolveResult<f64>, Vec<Option<usize>>)> {
+        self.solve_mixed_sheets_reporting(geometries, default, additional, Some(&callback))
+    }
+
+    /// Solves validated additional sheet requests and builds their wire metadata.
+    #[cfg(feature = "serde")]
+    pub fn solve_sheet_inventory(
+        &self,
+        geometries: &[Geometry2D],
+        default: &Boundary2D,
+        additional: &[u_nesting_core::api_types::AdditionalSheetRequest],
+        progress: Option<&ProgressCallback>,
+    ) -> Result<u_nesting_core::api_types::SolveResponse> {
+        use u_nesting_core::api_types::{PlacementResponse, SheetResponse, SolveResponse};
+        let boundaries: Vec<_> = additional
+            .iter()
+            .map(|s| Boundary2D::rectangle(s.width, s.height))
+            .collect();
+        let (result, sources) =
+            self.solve_mixed_sheets_reporting(geometries, default, &boundaries, progress)?;
+        let placements = result
+            .placements
+            .iter()
+            .cloned()
+            .map(PlacementResponse::from)
+            .collect();
+        let mut response = SolveResponse::from(result);
+        response.placements = placements;
+        let (min, max) = default.aabb();
+        response.sheets = sources
+            .into_iter()
+            .enumerate()
+            .map(|(sheet_index, source)| {
+                let (source_id, width, height) =
+                    source.map_or((None, max[0] - min[0], max[1] - min[1]), |i| {
+                        let sheet = &additional[i];
+                        (Some(sheet.id.clone()), sheet.width, sheet.height)
+                    });
+                SheetResponse {
+                    sheet_index,
+                    source_id,
+                    width,
+                    height,
+                }
+            })
+            .collect();
+        Ok(response)
+    }
+
+    fn solve_mixed_sheets_reporting(
+        &self,
+        geometries: &[Geometry2D],
+        default: &Boundary2D,
+        additional: &[Boundary2D],
+        progress: Option<&ProgressCallback>,
+    ) -> Result<(SolveResult<f64>, Vec<Option<usize>>)> {
+        self.validate(geometries, default)?;
+        if additional.len() > 100 {
+            return Err(Error::invalid_option(
+                "additional_sheets",
+                "At most 100 additional sheets are allowed.".into(),
+            ));
+        }
+        for boundary in std::iter::once(default).chain(additional) {
+            self.validate(geometries, boundary)?;
+            let (min, max) = boundary.aabb();
+            let width = max[0] - min[0];
+            let height = max[1] - min[1];
+            if min != [0.0, 0.0]
+                || !width.is_finite()
+                || !height.is_finite()
+                || width <= 0.0
+                || height <= 0.0
+                || !(width * height).is_finite()
+                || (boundary.measure() - width * height).abs() > width * height * 1e-12
+            {
+                return Err(Error::invalid_boundary(
+                    Some("additional_sheets"),
+                    "Mixed sheets must be origin-based rectangles.".into(),
+                ));
+            }
+        }
+        self.cancelled.store(false, Ordering::Relaxed);
+        let start = Timer::now();
+        let mut best: Option<(SolveResult<f64>, Vec<Option<usize>>, f64)> = None;
+        let mut timed_out = false;
+        // Different complete greedy rollouts avoid choosing stock solely by the
+        // locally fullest sheet. The default-first rollout is a baseline.
+        for policy in 0..4 {
+            let mut remaining = geometries.to_vec();
+            let mut available = vec![true; additional.len()];
+            let mut sources = Vec::new();
+            let mut result = SolveResult::new();
+            let mut area = 0.0;
+            let mut placed_total = std::collections::HashMap::<String, usize>::new();
+            let mut reason = StopReason::Completed;
+            while !remaining.is_empty() && sources.len() < 100 {
+                if self.cancelled.load(Ordering::Relaxed) {
+                    reason = StopReason::Cancelled;
+                    break;
+                }
+                let mut selected: Option<(SolveResult<f64>, Option<usize>, f64)> = None;
+                let mut dimensions = Vec::new();
+                for source in std::iter::once(None)
+                    .chain((0..additional.len()).filter(|&i| available[i]).map(Some))
+                {
+                    if self.cancelled.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let boundary = source.map_or(default, |i| &additional[i]);
+                    let (min, max) = boundary.aabb();
+                    let size = [max[0] - min[0], max[1] - min[1]];
+                    if dimensions.contains(&size) {
+                        continue;
+                    }
+                    dimensions.push(size);
+                    let full_area = boundary.measure();
+                    let left = self.config.time_limit_ms.saturating_sub(start.elapsed_ms());
+                    let runner = if self.config.time_limit_ms != 0 && left == 0 {
+                        timed_out = true;
+                        self.constructive_fill()
+                    } else {
+                        // Reserve budget for other sizes, sheets and rollouts.
+                        let share = if self.config.time_limit_ms == 0 {
+                            0
+                        } else {
+                            (left / ((additional.len() + 1) * 4) as u64).max(1)
+                        };
+                        self.with_time_limit(share)
+                    };
+                    let candidate =
+                        runner.run_strategy_reporting(&remaining, boundary, progress)?;
+                    let candidate = validate_and_filter_placements(
+                        candidate,
+                        &remaining,
+                        boundary,
+                        self.config.margin,
+                    );
+                    if candidate.placements.is_empty() {
+                        continue;
+                    }
+                    let better = selected.as_ref().is_none_or(|(old, old_source, old_area)| {
+                        let count = candidate.placements.len();
+                        let old_count = old.placements.len();
+                        match policy {
+                            1 => (candidate.total_piece_area / full_area)
+                                .total_cmp(&(old.total_piece_area / old_area))
+                                .then_with(|| count.cmp(&old_count))
+                                .then_with(|| old_area.total_cmp(&full_area))
+                                .is_gt(),
+                            2 => old_area
+                                .total_cmp(&full_area)
+                                .then_with(|| count.cmp(&old_count))
+                                .is_gt(),
+                            3 if source.is_none() => true,
+                            3 if old_source.is_none() => false,
+                            _ => count
+                                .cmp(&old_count)
+                                .then_with(|| old_area.total_cmp(&full_area))
+                                .is_gt(),
+                        }
+                    });
+                    if better {
+                        selected = Some((candidate, source, full_area));
+                    }
+                    if policy == 3 && selected.as_ref().is_some_and(|(_, src, _)| src.is_none()) {
+                        break;
+                    }
+                }
+                let Some((sheet_result, source, full_area)) = selected else {
+                    break;
+                };
+                let mut counts = std::collections::HashMap::<String, usize>::new();
+                for mut placement in sheet_result.placements {
+                    let id = placement.geometry_id.clone();
+                    let count = counts.entry(id.clone()).or_default();
+                    placement.instance = placed_total.get(&id).copied().unwrap_or(0) + *count;
+                    placement.boundary_index = sources.len();
+                    *count += 1;
+                    result.placements.push(placement);
+                }
+                for (id, count) in &counts {
+                    *placed_total.entry(id.clone()).or_default() += count;
+                }
+                remaining = remaining
+                    .into_iter()
+                    .filter_map(|g| {
+                        let quantity = g
+                            .quantity()
+                            .saturating_sub(counts.get(g.id()).copied().unwrap_or(0));
+                        (quantity > 0).then(|| g.with_quantity(quantity))
+                    })
+                    .collect();
+                if let Some(i) = source {
+                    available[i] = false;
+                }
+                sources.push(source);
+                area += full_area;
+                result.total_piece_area += sheet_result.total_piece_area;
+                reason = sheet_result.stop_reason;
+                if reason == StopReason::Cancelled {
+                    break;
+                }
+            }
+            result.total_requested = geometries.iter().map(|g| g.quantity()).sum();
+            result.unplaced = remaining.iter().map(|g| g.id().clone()).collect();
+            result.boundaries_used = sources.len();
+            result.total_material_used = area;
+            result.utilization = if area > 0.0 {
+                result.total_piece_area / area
+            } else {
+                0.0
+            };
+            result.stop_reason = reason;
+            let better = best.as_ref().is_none_or(|(old, _, old_area)| {
+                result
+                    .placements
+                    .len()
+                    .cmp(&old.placements.len())
+                    .then_with(|| old.boundaries_used.cmp(&result.boundaries_used))
+                    .then_with(|| old_area.total_cmp(&area))
+                    .is_gt()
+            });
+            if better {
+                best = Some((result, sources, area));
+            }
+            if self.cancelled.load(Ordering::Relaxed) {
+                break;
+            }
+        }
+        let (mut result, sources, _) = best.expect("at least one bounded rollout");
+        result.computation_time_ms = start.elapsed_ms();
+        if self.cancelled.load(Ordering::Relaxed) {
+            result.stop_reason = StopReason::Cancelled;
+        } else if timed_out
+            || (self.config.time_limit_ms != 0 && start.elapsed_ms() >= self.config.time_limit_ms)
+        {
+            result.stop_reason = StopReason::TimeLimit;
+        }
+        Ok((result, sources))
+    }
+
+
     /// Runs the configured strategy, reporting to `progress`: a fill per piece
     /// placed, a search per generation or iteration (and its greedy start per
     /// piece). The run is the same with or without a callback. A strategy 2D
