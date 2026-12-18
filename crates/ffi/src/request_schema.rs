@@ -111,7 +111,7 @@ fn every_setting() -> Map<String, Value> {
         // time beside a strategy that reads each.
         "spacing": 0.0, "margin": 0.0, "strategy": "ga", "time_limit_ms": 1000,
         "target_utilization": 0.9, "population_size": 4, "max_generations": 1,
-        "max_iterations": 1, "crossover_rate": 0.8, "mutation_rate": 0.1, "seed": 1,
+        "max_iterations": 1, "stagnation_limit": 0, "crossover_rate": 0.8, "mutation_rate": 0.1, "seed": 1,
         "multi_sheet": false
     });
     let settings = settings.as_object().expect("an object").clone();

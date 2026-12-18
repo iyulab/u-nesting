@@ -251,6 +251,15 @@
             "null"
           ]
         },
+        "stagnation_limit": {
+          "default": null,
+          "description": "GA/BRKGA/SA: how long the search may go without a better layout before\nit stops -- generations (GA, BRKGA) or iterations (SA), a whole number\nfrom 0 to 4294967295. 0 never stops for a stall: GA and BRKGA run on to\ntheir generation budget, SA restarts from its best layout each time it\nhas cooled. Omitted: GA and BRKGA stop after 50 generations without\nimprovement, SA when it has cooled (see `Config::stagnation_limit`).",
+          "format": "int128",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "strategy": {
           "description": "Optimization strategy, by name (case-insensitive); the strategies\noffered in each dimension are listed by `available_strategies`.",
           "type": [

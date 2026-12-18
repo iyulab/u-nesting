@@ -106,6 +106,10 @@ impl Packer3D {
             .with_crossover_rate(self.config.crossover_rate)
             .with_mutation_rate(self.config.mutation_rate)
             .with_elite_count(self.config.elite_count);
+        let config = GaConfig {
+            stagnation_limit: self.config.generation_stall_limit(config.stagnation_limit),
+            ..config
+        };
         match self.target_fitness() {
             Some(target) => config.with_target_fitness(target),
             None => config,
@@ -130,6 +134,10 @@ impl Packer3D {
             .with_elite_fraction(0.2)
             .with_mutant_fraction(0.15)
             .with_elite_bias(0.7);
+        let config = BrkgaConfig {
+            stagnation_limit: self.config.generation_stall_limit(config.stagnation_limit),
+            ..config
+        };
         match self.target_fitness() {
             Some(target) => config.with_target_fitness(target),
             None => config,
@@ -580,6 +588,7 @@ impl Packer3D {
             .with_max_iterations(self.config.max_iterations.unwrap_or(10000));
         sa_config.time_limit = self.search_time_limit(&started);
         sa_config.target_fitness = self.target_fitness();
+        sa_config.stagnation_limit = self.config.stagnation_limit.map(u64::from);
 
         let result = run_sa_packing(
             geometries,

@@ -61,7 +61,7 @@ impl Dimension {
 /// The settings a request's `config` can carry besides `strategy`, in the
 /// order of `ConfigRequest::KEYS`. Which of them a strategy reads is
 /// [`Strategy::reads`].
-pub const SETTINGS: [&str; 11] = [
+pub const SETTINGS: [&str; 12] = [
     "spacing",
     "margin",
     "time_limit_ms",
@@ -69,6 +69,7 @@ pub const SETTINGS: [&str; 11] = [
     "population_size",
     "max_generations",
     "max_iterations",
+    "stagnation_limit",
     "crossover_rate",
     "mutation_rate",
     "seed",
@@ -164,6 +165,8 @@ impl Strategy {
     /// - `seed`: the stochastic searches (and the hybrid's ALNS fallback).
     /// - `target_utilization`: the searches that stop on a target (GA, BRKGA,
     ///   SA).
+    /// - `stagnation_limit`: the searches that end on a stall (GA, BRKGA) and
+    ///   SA, which can restart when it has cooled.
     ///
     /// A name outside [`SETTINGS`] is read by nothing.
     pub fn reads_setting(self, dimension: Dimension, setting: &str) -> bool {
@@ -178,7 +181,9 @@ impl Strategy {
                 self,
                 GeneticAlgorithm | Brkga | SimulatedAnnealing | Gdrr | Alns | HybridExact
             ),
-            "target_utilization" => matches!(self, GeneticAlgorithm | Brkga | SimulatedAnnealing),
+            "target_utilization" | "stagnation_limit" => {
+                matches!(self, GeneticAlgorithm | Brkga | SimulatedAnnealing)
+            }
             _ => false,
         }
     }
@@ -309,6 +314,18 @@ pub struct Config {
     /// limit and on cancellation, and SA when it has cooled.
     pub max_iterations: Option<u64>,
 
+    /// How long a search may go without a better layout before it stops
+    /// (GA, BRKGA: generations; SA: iterations).
+    ///
+    /// `None` keeps each strategy's own rule -- GA and BRKGA stop after 50
+    /// generations without improvement, SA stops when it has cooled. `Some(0)`
+    /// never stops for a stall: GA and BRKGA run on to their generation
+    /// budget, SA restarts from its best layout at its initial temperature
+    /// each time it has cooled, until its iteration budget, the time limit or
+    /// a cancellation ends the run. `Some(n)` stops after `n` generations (or
+    /// SA iterations) without a better layout.
+    pub stagnation_limit: Option<u32>,
+
     /// Crossover rate for GA (0.0 - 1.0).
     pub crossover_rate: f64,
 
@@ -344,6 +361,7 @@ impl Default for Config {
             population_size: None,
             max_generations: None,
             max_iterations: None,
+            stagnation_limit: None,
             crossover_rate: 0.85,
             mutation_rate: 0.05,
             elite_count: 5,
@@ -437,6 +455,23 @@ impl Config {
     pub fn with_population_size(mut self, size: usize) -> Self {
         self.population_size = Some(size);
         self
+    }
+
+    /// Sets how long a search may go without a better layout before it
+    /// stops; 0 never stops for a stall (see [`Config::stagnation_limit`]).
+    pub fn with_stagnation_limit(mut self, limit: u32) -> Self {
+        self.stagnation_limit = Some(limit);
+        self
+    }
+
+    /// The stall limit of a population search (GA, BRKGA): `tuned` when
+    /// [`Config::stagnation_limit`] is unset, none at 0, else the caller's.
+    pub fn generation_stall_limit(&self, tuned: Option<u32>) -> Option<u32> {
+        match self.stagnation_limit {
+            None => tuned,
+            Some(0) => None,
+            Some(n) => Some(n),
+        }
     }
 
     /// Sets the generation budget of the population-based strategies, in

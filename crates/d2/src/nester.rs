@@ -342,6 +342,10 @@ impl Nester2D {
             .with_crossover_rate(self.config.crossover_rate)
             .with_mutation_rate(self.config.mutation_rate)
             .with_elite_count(self.config.elite_count);
+        let config = GaConfig {
+            stagnation_limit: self.config.generation_stall_limit(config.stagnation_limit),
+            ..config
+        };
         match self.target_fitness() {
             Some(target) => config.with_target_fitness(target),
             None => config,
@@ -357,6 +361,10 @@ impl Nester2D {
             .with_elite_fraction(0.2)
             .with_mutant_fraction(0.15)
             .with_elite_bias(0.7);
+        let config = BrkgaConfig {
+            stagnation_limit: self.config.generation_stall_limit(config.stagnation_limit),
+            ..config
+        };
         match self.target_fitness() {
             Some(target) => config.with_target_fitness(target),
             None => config,
@@ -782,6 +790,10 @@ impl Nester2D {
             .with_iterations_per_temp(20)
             .with_max_iterations(self.iteration_budget(500))
             .with_time_limit(std::time::Duration::from_millis(time_limit_ms));
+        let sa_config = SaConfig {
+            stagnation_limit: self.config.stagnation_limit.map(u64::from),
+            ..sa_config
+        };
         let sa_config = match self.target_fitness() {
             Some(target) => sa_config.with_target_fitness(target),
             None => sa_config,

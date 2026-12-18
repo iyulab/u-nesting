@@ -77,6 +77,15 @@ pub struct SaConfig {
     pub reheat_threshold: u64,
     /// Reheat factor (multiplier for current temperature).
     pub reheat_factor: f64,
+    /// How many iterations may pass without a better solution. `None`: the
+    /// run is not limited by stalls and ends when it has cooled. `Some(0)`:
+    /// it never ends for a stall -- each time it has cooled it restarts from
+    /// the best solution at the initial temperature, until the iteration
+    /// budget, the time limit or a cancellation ends it (with neither a
+    /// budget nor a time limit it ends when it has cooled, as `None`).
+    /// `Some(n)`: it ends after `n` iterations without a better solution.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub stagnation_limit: Option<u64>,
 }
 
 impl Default for SaConfig {
@@ -94,6 +103,7 @@ impl Default for SaConfig {
             enable_reheating: false,
             reheat_threshold: 1000,
             reheat_factor: 2.0,
+            stagnation_limit: None,
         }
     }
 }
@@ -417,6 +427,10 @@ impl<P: SaProblem> SaRunner<P> {
         let reached = |fitness: f64| self.config.target_fitness.is_some_and(|t| fitness >= t);
         let mut reheat_count = 0u32;
         let mut stagnation_count = 0u64;
+        // Iterations since the best solution last improved (reheating does
+        // not reset it, unlike `stagnation_count`).
+        let mut since_best = 0u64;
+        let bounded = self.config.max_iterations.is_some() || self.config.time_limit.is_some();
 
         let temp_delta = if matches!(self.config.cooling_schedule, CoolingSchedule::Linear) {
             (initial_temp - final_temp)
@@ -437,7 +451,21 @@ impl<P: SaProblem> SaRunner<P> {
                 break StopReason::TargetReached;
             }
             if temperature <= final_temp {
-                break StopReason::Completed;
+                if self.config.stagnation_limit == Some(0) && bounded {
+                    // Cooled with budget left: start again from the best.
+                    temperature = initial_temp;
+                    current = best.clone();
+                    reheat_count += 1;
+                } else {
+                    break StopReason::Completed;
+                }
+            }
+            if self
+                .config
+                .stagnation_limit
+                .is_some_and(|limit| limit > 0 && since_best >= limit)
+            {
+                break StopReason::NoImprovement;
             }
             if self
                 .config
@@ -492,11 +520,14 @@ impl<P: SaProblem> SaRunner<P> {
                         best = current.clone();
                         best_fitness = best.objective();
                         stagnation_count = 0;
+                        since_best = 0;
                     } else {
                         stagnation_count += 1;
+                        since_best += 1;
                     }
                 } else {
                     stagnation_count += 1;
+                    since_best += 1;
                 }
 
                 // A report per step: one step of a large problem can take a

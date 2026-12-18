@@ -87,8 +87,8 @@ fn into_py<'py, T: Serialize>(py: Python<'py>, response: &T) -> PyResult<Bound<'
 ///         - margin: Minimum distance from a geometry to the boundary edge
 ///         - time_limit_ms: Maximum computation time
 ///         - And the search settings (population_size, max_generations,
-///           crossover_rate, mutation_rate, seed, target_utilization,
-///           multi_sheet)
+///           max_iterations, stagnation_limit, crossover_rate, mutation_rate,
+///           seed, target_utilization, multi_sheet)
 ///
 /// Returns:
 ///     The canonical 2D response, as the C ABI and WebAssembly bindings answer

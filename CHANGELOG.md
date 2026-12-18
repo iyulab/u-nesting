@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `config.stagnation_limit` (Rust `Config::stagnation_limit`, .NET `StagnationLimit`), read by `ga`, `brkga` and `sa`
+  in 2D and 3D: how many generations (`ga`, `brkga`) or iterations (`sa`) may pass without a better layout before
+  the search stops, from 0 to 4294967295. `0` never stops for a stall: `ga` and `brkga` run on to their generation
+  budget, and `sa` restarts from its best layout at its initial temperature each time it has cooled, until its
+  iteration budget, the time limit or a cancellation ends the run. Omitted, nothing changes: `ga` and `brkga` stop
+  after 50 generations without improvement and `sa` when it has cooled -- on 12 strip-packing instances with a 30 s
+  limit these ended after 9 to 14 s on average. To spend a whole time limit, give `stagnation_limit: 0` and a
+  generation or iteration budget large enough not to end the run first. `SaConfig::stagnation_limit` is the same
+  setting in the Rust API (`None` by default).
+
 ### Changed
 
 - The minimum supported Rust version is 1.90 (it was 1.89): `rstar` 0.14 requires it.

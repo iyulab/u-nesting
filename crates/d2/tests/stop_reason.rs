@@ -316,3 +316,54 @@ fn an_iteration_budget_ends_a_seeded_run_the_same_way_every_time() {
         assert_eq!(layout(&a), layout(&b), "{strategy:?}");
     }
 }
+
+/// `stagnation_limit` decides whether a stall ends a search: unset, GA and
+/// BRKGA stop after 50 generations without a better layout and SA when it
+/// has cooled; 0 runs them on to their budget (SA restarting from its best);
+/// `n` stops after `n` generations or iterations without a better layout.
+#[test]
+fn the_stagnation_limit_decides_whether_a_stall_ends_the_search() {
+    let pieces = [Geometry2D::rectangle("sq", 10.0, 10.0).with_quantity(6)];
+    let boundary = Boundary2D::rectangle(100.0, 100.0);
+    let run = |config: Config| {
+        Nester2D::new(config.with_seed(3))
+            .solve(&pieces, &boundary)
+            .expect("solved")
+            .stop_reason
+    };
+    for strategy in [Strategy::GeneticAlgorithm, Strategy::Brkga] {
+        let base = Config::default()
+            .with_strategy(strategy)
+            .with_population_size(6)
+            .with_max_generations(120);
+        assert_eq!(
+            run(base.clone()),
+            StopReason::NoImprovement,
+            "{strategy:?} unset"
+        );
+        assert_eq!(
+            run(base.clone().with_stagnation_limit(0)),
+            StopReason::IterationLimit,
+            "{strategy:?} 0 runs to the budget"
+        );
+        assert_eq!(
+            run(base.with_stagnation_limit(3)),
+            StopReason::NoImprovement,
+            "{strategy:?} 3"
+        );
+    }
+    let sa = Config::default()
+        .with_strategy(Strategy::SimulatedAnnealing)
+        .with_max_iterations(5_000);
+    assert_eq!(run(sa.clone()), StopReason::Completed, "sa unset: cooled");
+    assert_eq!(
+        run(sa.clone().with_stagnation_limit(0)),
+        StopReason::IterationLimit,
+        "sa 0 restarts until the budget"
+    );
+    assert_eq!(
+        run(sa.with_stagnation_limit(10)),
+        StopReason::NoImprovement,
+        "sa 10"
+    );
+}

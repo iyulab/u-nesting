@@ -188,6 +188,15 @@ public class Config3D
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? MaxIterations { get; set; }
 
+    /// <summary>
+    /// How long GA, BRKGA (generations) or SA (iterations) may go without a better layout before the
+    /// search stops, from 0 to 4294967295; 0 never stops for a stall (GA and BRKGA run on to their
+    /// generation budget, SA restarts from its best layout each time it has cooled). Null keeps each
+    /// strategy's rule (GA, BRKGA: 50 generations without improvement; SA: until it has cooled).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? StagnationLimit { get; set; }
+
     /// <summary>GA crossover rate from 0 to 1 (0.85 when null).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? CrossoverRate { get; set; }

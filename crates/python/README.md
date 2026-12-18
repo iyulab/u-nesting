@@ -162,8 +162,14 @@ Solve a 2D nesting problem.
     given. Omitted, 50 in 2D
   - `max_iterations` (int): SA/GDRR/ALNS iteration budget, at least 1; a seeded
     run that ends on it rather than on the time limit is reproduced exactly
+  - `stagnation_limit` (int): how long `ga`, `brkga` (generations) or `sa`
+    (iterations) may go without a better layout before the search stops, from 0
+    to 4294967295; 0 never stops for a stall (`ga`/`brkga` run on to their
+    generation budget, `sa` restarts from its best layout each time it has
+    cooled). Omitted, `ga`/`brkga` stop after 50 generations without
+    improvement and `sa` when it has cooled
   - A setting only some strategies read (`target_utilization`, `population_size`,
-    `max_generations`, `max_iterations`, `crossover_rate`, `mutation_rate`, `seed`) is refused as
+    `max_generations`, `max_iterations`, `stagnation_limit`, `crossover_rate`, `mutation_rate`, `seed`) is refused as
     `invalid_option` under a strategy that does not read it, not ignored
   - `crossover_rate` / `mutation_rate` (float): GA crossover and mutation
     probabilities, in [0, 1] (default 0.85 / 0.05)

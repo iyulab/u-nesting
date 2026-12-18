@@ -400,6 +400,16 @@ pub struct ConfigRequest {
     #[cfg_attr(feature = "tsify", tsify(optional, type = "number | null"))]
     pub max_iterations: Option<i128>,
 
+    /// GA/BRKGA/SA: how long the search may go without a better layout before
+    /// it stops -- generations (GA, BRKGA) or iterations (SA), a whole number
+    /// from 0 to 4294967295. 0 never stops for a stall: GA and BRKGA run on to
+    /// their generation budget, SA restarts from its best layout each time it
+    /// has cooled. Omitted: GA and BRKGA stop after 50 generations without
+    /// improvement, SA when it has cooled (see `Config::stagnation_limit`).
+    #[serde(default, deserialize_with = "whole::optional")]
+    #[cfg_attr(feature = "tsify", tsify(optional, type = "number | null"))]
+    pub stagnation_limit: Option<i128>,
+
     /// GA crossover rate.
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub crossover_rate: Option<f64>,
@@ -1618,7 +1628,7 @@ impl RefusalDetails {
 impl ConfigRequest {
     /// The keys a request's `config` takes. A refusal of one of these
     /// settings is named, on the wire, by its path there: `config.spacing`.
-    pub const KEYS: [&'static str; 12] = [
+    pub const KEYS: [&'static str; 13] = [
         "spacing",
         "margin",
         "strategy",
@@ -1627,6 +1637,7 @@ impl ConfigRequest {
         "population_size",
         "max_generations",
         "max_iterations",
+        "stagnation_limit",
         "crossover_rate",
         "mutation_rate",
         "seed",
@@ -1688,6 +1699,7 @@ impl ConfigRequest {
             ("population_size", self.population_size.is_some()),
             ("max_generations", self.max_generations.is_some()),
             ("max_iterations", self.max_iterations.is_some()),
+            ("stagnation_limit", self.stagnation_limit.is_some()),
             ("crossover_rate", self.crossover_rate.is_some()),
             ("mutation_rate", self.mutation_rate.is_some()),
             ("seed", self.seed.is_some()),
@@ -1731,6 +1743,9 @@ impl ConfigRequest {
         }
         if let Some(iterations) = self.max_iterations {
             config.max_iterations = Some(Config::check_max_iterations(iterations)?);
+        }
+        if let Some(limit) = self.stagnation_limit {
+            config.stagnation_limit = Some(whole_at_least("stagnation_limit", limit, 0)?);
         }
         if let Some(crossover) = self.crossover_rate {
             config.crossover_rate = crossover;
@@ -1968,6 +1983,7 @@ mod dto_strictness_tests {
             "population_size" => json!(10),
             "max_generations" => json!(5),
             "max_iterations" => json!(50),
+            "stagnation_limit" => json!(0),
             "crossover_rate" => json!(0.8),
             "mutation_rate" => json!(0.1),
             "seed" => json!(7),

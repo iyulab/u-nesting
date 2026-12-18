@@ -241,6 +241,8 @@ interface Request2D {
                                        //   (omitted: 30, what the 2D searches are tuned for)
     max_generations?: number;          // GA/BRKGA generation budget, >= 0, run as given
     max_iterations?: number;           // SA/GDRR/ALNS iteration budget, >= 1, run as given
+    stagnation_limit?: number;         // GA/BRKGA generations or SA iterations without a better layout before
+                                       // the search stops; 0 = never (SA restarts when cooled). Default: GA/BRKGA 50, SA until cooled
                                        //   (omitted: 500 for sa, 1000 for gdrr and alns)
     crossover_rate?: number;           // GA crossover rate (default: 0.85)
     mutation_rate?: number;            // GA mutation rate (default: 0.05)
