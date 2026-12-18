@@ -106,6 +106,15 @@ jobs:
           cd "$RUNNER_TEMP/smoke"
           node "$GITHUB_WORKSPACE/scripts/check-readme-snippets.mjs" "$PKG_NAME"
 
+      # The assertions live in scripts/npm-behaviour-gate.mjs rather than here,
+      # so the same file runs against a local build before the push that
+      # publishes (see its header). This is the last gate before `npm publish`.
+      - name: Node behaviour gate (errors and absent values)
+        run: |
+          PKG_NAME=$(node -p "require('./crates/wasm/pkg/package.json').name")
+          cd "$RUNNER_TEMP/smoke"
+          PKG_NAME="$PKG_NAME" node "$GITHUB_WORKSPACE/scripts/npm-behaviour-gate.mjs"
+
       - name: Publish to npm
         run: |
           cd crates/wasm/pkg
