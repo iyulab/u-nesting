@@ -83,7 +83,7 @@
         "network": "none",
         "clock": "deadline",
         "randomness": "unseeded",
-        "note": "The searches (ga, brkga, sa, gdrr, alns) draw from config.seed when it is given and from fresh entropy when it is not; blf and nfp use no randomness."
+        "note": "The searches (ga, brkga, sa, gdrr, alns, separation) draw from config.seed when it is given and from fresh entropy when it is not; blf and nfp use no randomness."
       },
       "determinism": {
         "kind": "nondeterministic",

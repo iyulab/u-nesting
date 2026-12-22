@@ -28,6 +28,9 @@ pub enum Strategy {
     Gdrr,
     /// Adaptive Large Neighborhood Search (ALNS).
     Alns,
+    /// Overlap separation: shortens a layout and moves the pieces that then
+    /// overlap apart (2D only).
+    Separation,
     /// MILP-based exact solver (small instances, optimal solution).
     MilpExact,
     /// Hybrid: Try exact first, fallback to heuristic on timeout.
@@ -89,7 +92,7 @@ pub fn offered_names(dimension: Dimension) -> String {
 
 impl Strategy {
     /// Every strategy, in the order of [`Strategy::NAMES`].
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::BottomLeftFill,
         Self::NfpGuided,
         Self::GeneticAlgorithm,
@@ -98,6 +101,7 @@ impl Strategy {
         Self::ExtremePoint,
         Self::Gdrr,
         Self::Alns,
+        Self::Separation,
         Self::MilpExact,
         Self::HybridExact,
     ];
@@ -157,32 +161,45 @@ impl Strategy {
     /// description of each strategy ([`Strategy::reads`]) come from.
     ///
     /// - `spacing`, `margin`, `time_limit_ms`: every strategy.
-    /// - `multi_sheet`: every 2D strategy (3D packing has no sheets).
+    /// - `multi_sheet`: every 2D strategy but separation, which shortens a
+    ///   layout on one sheet (3D packing has no sheets).
     /// - `crossover_rate`, `mutation_rate`: the genetic algorithm.
     /// - `population_size`, `max_generations`: the two population searches.
-    /// - `max_iterations`: the single-solution searches (SA, GDRR, ALNS, and
-    ///   the hybrid's ALNS fallback).
+    /// - `max_iterations`: the single-solution searches (SA, GDRR, ALNS,
+    ///   separation, and the hybrid's ALNS fallback).
     /// - `seed`: the stochastic searches (and the hybrid's ALNS fallback).
     /// - `target_utilization`: the searches that stop on a target (GA, BRKGA,
-    ///   SA).
+    ///   SA, separation).
     /// - `stagnation_limit`: the searches that end on a stall (GA, BRKGA) and
-    ///   SA, which can restart when it has cooled.
+    ///   SA and separation, which can start their scale again.
     ///
     /// A name outside [`SETTINGS`] is read by nothing.
     pub fn reads_setting(self, dimension: Dimension, setting: &str) -> bool {
         use Strategy::*;
         match setting {
             "spacing" | "margin" | "time_limit_ms" => true,
-            "multi_sheet" => dimension == Dimension::TwoD,
+            "multi_sheet" => dimension == Dimension::TwoD && self != Separation,
             "crossover_rate" | "mutation_rate" => matches!(self, GeneticAlgorithm),
             "population_size" | "max_generations" => matches!(self, GeneticAlgorithm | Brkga),
-            "max_iterations" => matches!(self, SimulatedAnnealing | Gdrr | Alns | HybridExact),
+            "max_iterations" => matches!(
+                self,
+                SimulatedAnnealing | Gdrr | Alns | Separation | HybridExact
+            ),
             "seed" => matches!(
                 self,
-                GeneticAlgorithm | Brkga | SimulatedAnnealing | Gdrr | Alns | HybridExact
+                GeneticAlgorithm
+                    | Brkga
+                    | SimulatedAnnealing
+                    | Gdrr
+                    | Alns
+                    | Separation
+                    | HybridExact
             ),
             "target_utilization" | "stagnation_limit" => {
-                matches!(self, GeneticAlgorithm | Brkga | SimulatedAnnealing)
+                matches!(
+                    self,
+                    GeneticAlgorithm | Brkga | SimulatedAnnealing | Separation
+                )
             }
             _ => false,
         }
@@ -209,7 +226,7 @@ impl Strategy {
     /// The short name of each strategy -- what a refusal of an unknown name
     /// lists as expected. [`Strategy::parse`] reads these and the longer
     /// forms in [`Strategy::SPELLINGS`].
-    pub const NAMES: [&'static str; 10] = [
+    pub const NAMES: [&'static str; 11] = [
         "blf",
         "nfp",
         "ga",
@@ -218,13 +235,14 @@ impl Strategy {
         "ep",
         "gdrr",
         "alns",
+        "separation",
         "milpexact",
         "hybridexact",
     ];
 
     /// Every spelling [`Strategy::parse`] reads, with the strategy it names:
     /// the [`Strategy::NAMES`] and their longer forms.
-    pub const SPELLINGS: [(&'static str, Self); 18] = [
+    pub const SPELLINGS: [(&'static str, Self); 19] = [
         ("blf", Self::BottomLeftFill),
         ("bottomleftfill", Self::BottomLeftFill),
         ("nfp", Self::NfpGuided),
@@ -239,6 +257,7 @@ impl Strategy {
         ("extremepoint", Self::ExtremePoint),
         ("gdrr", Self::Gdrr),
         ("alns", Self::Alns),
+        ("separation", Self::Separation),
         ("milpexact", Self::MilpExact),
         ("exact", Self::MilpExact),
         ("hybridexact", Self::HybridExact),
@@ -305,25 +324,28 @@ pub struct Config {
     /// limit, on cancellation and when the best layout stops improving.
     pub max_generations: Option<u32>,
 
-    /// Iteration budget for the single-solution searches (SA, GDRR, ALNS).
+    /// Iteration budget for the single-solution searches (SA, GDRR, ALNS,
+    /// separation).
     ///
     /// `None` runs each with the budget it is tuned for -- 2D SA 500, GDRR
-    /// and ALNS 1000, 3D SA 10000; `Some(n)` allows `n` iterations (at least
+    /// and ALNS 1000, separation 10000, 3D SA 10000; `Some(n)` allows `n` iterations (at least
     /// one). A seeded run that ends on this budget, not on the clock, is
     /// reproduced exactly (see [`Config::seed`]). A run also ends on the time
-    /// limit and on cancellation, and SA when it has cooled.
+    /// limit and on cancellation, SA when it has cooled, and separation
+    /// when its smallest step fails.
     pub max_iterations: Option<u64>,
 
     /// How long a search may go without a better layout before it stops
-    /// (GA, BRKGA: generations; SA: iterations).
+    /// (GA, BRKGA: generations; SA, separation: iterations).
     ///
     /// `None` keeps each strategy's own rule -- GA and BRKGA stop after 50
-    /// generations without improvement, SA stops when it has cooled. `Some(0)`
+    /// generations without improvement, SA stops when it has cooled,
+    /// separation when its smallest step fails. `Some(0)`
     /// never stops for a stall: GA and BRKGA run on to their generation
     /// budget, SA restarts from its best layout at its initial temperature
-    /// each time it has cooled, until its iteration budget, the time limit or
+    /// each time it has cooled, separation takes large steps again, until its iteration budget, the time limit or
     /// a cancellation ends the run. `Some(n)` stops after `n` generations (or
-    /// SA iterations) without a better layout.
+    /// SA or separation iterations) without a better layout.
     pub stagnation_limit: Option<u32>,
 
     /// Crossover rate for GA (0.0 - 1.0).
@@ -336,7 +358,7 @@ pub struct Config {
     pub elite_count: usize,
 
     /// Optional RNG seed for reproducible runs of the stochastic strategies
-    /// (GA, BRKGA, SA, GDRR, ALNS -- 2D and 3D). `None` seeds from system
+    /// (GA, BRKGA, SA, GDRR, ALNS, separation). `None` seeds from system
     /// entropy (non-deterministic).
     ///
     /// A seeded run draws every random choice from the seed, so the same

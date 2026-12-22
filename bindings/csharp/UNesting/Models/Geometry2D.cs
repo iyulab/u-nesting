@@ -20,6 +20,8 @@ public enum Strategy2D
     [JsonStringEnumMemberName("gdrr")] Gdrr,
     /// <summary>Adaptive large neighbourhood search.</summary>
     [JsonStringEnumMemberName("alns")] Alns,
+    /// <summary>Overlap separation: shortens a layout and moves the pieces that then overlap apart. One rectangular sheet without holes.</summary>
+    [JsonStringEnumMemberName("separation")] Separation,
 }
 
 /// <summary>A polygon to place, and how many copies of it.</summary>
@@ -140,17 +142,17 @@ public class Config2D
 
     /// <summary>
     /// Iteration budget for the single-solution searches, at least 1; null runs each with the
-    /// budget it is tuned for: 500 for SA, 1000 for GDRR and ALNS. A seeded run that ends on this budget rather than on
+    /// budget it is tuned for: 500 for SA, 1000 for GDRR and ALNS, 10000 for separation. A seeded run that ends on this budget rather than on
     /// the time limit is reproduced exactly.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? MaxIterations { get; set; }
 
     /// <summary>
-    /// How long GA, BRKGA (generations) or SA (iterations) may go without a better layout before the
+    /// How long GA, BRKGA (generations) or SA, separation (iterations) may go without a better layout before the
     /// search stops, from 0 to 4294967295; 0 never stops for a stall (GA and BRKGA run on to their
-    /// generation budget, SA restarts from its best layout each time it has cooled). Null keeps each
-    /// strategy's rule (GA, BRKGA: 50 generations without improvement; SA: until it has cooled).
+    /// generation budget, SA restarts from its best layout each time it has cooled, separation takes large steps again). Null keeps each
+    /// strategy's rule (GA, BRKGA: 50 generations without improvement; SA: until it has cooled; separation: until its smallest step fails).
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? StagnationLimit { get; set; }
@@ -164,7 +166,7 @@ public class Config2D
     public double? MutationRate { get; set; }
 
     /// <summary>
-    /// RNG seed for reproducible stochastic runs (GA, BRKGA, SA). When null the solver
+    /// RNG seed for reproducible stochastic runs (GA, BRKGA, SA, GDRR, ALNS, separation). When null the solver
     /// seeds from entropy. Reproducibility holds only when the generation cap (not the
     /// wall-clock time limit) terminates the run.
     /// </summary>

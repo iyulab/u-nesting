@@ -21,7 +21,7 @@ const mod = await import(pathToFileURL(resolve(pkgDir, 'u_nesting_wasm.js')).hre
 const { default: init, solve_2d, solve_3d, optimize_cutting_path, available_strategies } = mod;
 await init({ module_or_path: readFileSync(resolve(pkgDir, 'u_nesting_wasm_bg.wasm')) });
 
-const STRATEGIES_2D = ['blf', 'nfp', 'ga', 'brkga', 'sa', 'gdrr', 'alns'];
+const STRATEGIES_2D = ['blf', 'nfp', 'ga', 'brkga', 'sa', 'gdrr', 'alns', 'separation'];
 const STRATEGIES_3D = ['blf', 'ep', 'ga', 'brkga', 'sa'];
 
 function req2d(strategy) {
@@ -164,6 +164,11 @@ for (const strategy of STRATEGIES_2D) {
     test(`page request 2d:${strategy}:${name} is answered`, () => {
       const request = build2dRequest(available_strategies(), '2d', strategy, shownValues('2d', strategy),
         preset.geometries, preset.boundary);
+      if (strategy === 'separation' && preset.boundary.polygon) {
+        // It works on a rectangle only; the page shows the refusal as is.
+        assert.throws(() => solve_2d(request), (e) => e.code === 'invalid_option');
+        return;
+      }
       assert.ok(solve_2d(request).placements.length > 0);
     });
   }

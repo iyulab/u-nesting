@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc 272376a7ed82f25da6bdbb34755dbdced109b58cd9fb87f37f9c1aefecda460a # shrinks to legs = [(30.0, 87.07434647881773, 8.0)], spacing = 5.848805769553489, margin = 12.284660950644053, concave = false, strategy = Gdrr
 cc 2298b1f58d07d598ae9fd22deee0679bb395a18996792c96833c4add058ab569 # shrinks to legs = [(62.0431424764649, 30.0, 8.0)], spacing = 0.5, margin = 24.256631262140914, concave = false, strategy = GeneticAlgorithm
+cc ea37db14b89caef47e9f6186764941df999389866a2a5c89424720463c181714 # shrinks to hole = (60.0, 60.0, 60.0, 60.0), legs = [(25.0, 25.0, 8.0)], spacing = 0.5, margin = 0.0, strategy = Separation

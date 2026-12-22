@@ -387,7 +387,7 @@ pub fn check_layout(
 }
 
 /// Whether two angles in radians name the same orientation.
-fn same_angle(a: f64, b: f64) -> bool {
+pub(crate) fn same_angle(a: f64, b: f64) -> bool {
     let d = (a - b).rem_euclid(std::f64::consts::TAU);
     d < 1e-6 || std::f64::consts::TAU - d < 1e-6
 }
@@ -580,6 +580,9 @@ mod tests {
                 &result.unplaced,
             );
             assert!(v.is_empty(), "{strategy:?}: {v:?}");
+            if !strategy.reads_setting(u_nesting_core::solver::Dimension::TwoD, "multi_sheet") {
+                continue;
+            }
 
             let small = Boundary2D::rectangle(40.0, 30.0);
             let mut multi = nester

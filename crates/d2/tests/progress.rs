@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use u_nesting_d2::{Boundary2D, Config, Geometry2D, Nester2D, Solver, StopReason, Strategy};
 
-const STRATEGIES: [Strategy; 7] = [
+const STRATEGIES: [Strategy; 8] = [
     Strategy::BottomLeftFill,
     Strategy::NfpGuided,
     Strategy::GeneticAlgorithm,
@@ -17,6 +17,7 @@ const STRATEGIES: [Strategy; 7] = [
     Strategy::SimulatedAnnealing,
     Strategy::Gdrr,
     Strategy::Alns,
+    Strategy::Separation,
 ];
 
 /// Rectangles of eight sizes -- quick to place, so every search gets to its
@@ -42,6 +43,7 @@ fn own_phase(strategy: Strategy) -> &'static str {
         Strategy::SimulatedAnnealing => "Simulated Annealing",
         Strategy::Gdrr => "GDRR",
         Strategy::Alns => "ALNS",
+        Strategy::Separation => "Separation",
         other => unreachable!("{other:?}"),
     }
 }
@@ -65,7 +67,9 @@ fn config(strategy: Strategy, time_limit_ms: u64) -> Config {
 /// so a cancel waits at most for one layout to be built.
 #[test]
 fn a_cancel_from_the_progress_callback_stops_every_strategy() {
-    let pieces = pieces(3);
+    // More than one row of them: a single row is as short as it gets, and
+    // separation then ends before its first round.
+    let pieces = pieces(8);
     let boundary = Boundary2D::rectangle(500.0, 5000.0);
     for strategy in STRATEGIES {
         let nester = Nester2D::new(config(strategy, 600_000));

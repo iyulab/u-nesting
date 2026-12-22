@@ -118,6 +118,7 @@ fn a_search_cut_short_by_the_time_limit_says_so() {
         Strategy::SimulatedAnnealing,
         Strategy::Gdrr,
         Strategy::Alns,
+        Strategy::Separation,
     ] {
         let result = Nester2D::new(
             Config::default()
@@ -142,6 +143,7 @@ fn a_cancelled_search_stops_and_says_so() {
         Strategy::SimulatedAnnealing,
         Strategy::Gdrr,
         Strategy::Alns,
+        Strategy::Separation,
     ] {
         let nester = Nester2D::new(
             Config::default()
@@ -254,9 +256,14 @@ fn a_spent_time_limit_still_opens_the_sheets_the_pieces_need() {
 #[test]
 fn a_solve_reports_its_whole_time() {
     let pieces = l_pieces(6);
-    let boundary = Boundary2D::rectangle(150.0, 150.0);
+    let boundary = Boundary2D::rectangle(500.0, 5000.0);
     let limit = 600;
-    for strategy in [Strategy::Brkga, Strategy::Alns, Strategy::GeneticAlgorithm] {
+    for strategy in [
+        Strategy::Brkga,
+        Strategy::Alns,
+        Strategy::GeneticAlgorithm,
+        Strategy::Separation,
+    ] {
         let started = Instant::now();
         let result = Nester2D::new(
             Config::default()
@@ -276,13 +283,18 @@ fn a_solve_reports_its_whole_time() {
     }
 }
 
-/// `max_iterations` is the budget of SA, GDRR and ALNS: a seeded run that ends
-/// on it, not on the clock, is the same run every time.
+/// `max_iterations` is the budget of SA, GDRR, ALNS and separation: a seeded
+/// run that ends on it, not on the clock, is the same run every time.
 #[test]
 fn an_iteration_budget_ends_a_seeded_run_the_same_way_every_time() {
-    let pieces = l_pieces(2);
+    let pieces = l_pieces(4);
     let boundary = Boundary2D::rectangle(500.0, 5000.0);
-    for strategy in [Strategy::SimulatedAnnealing, Strategy::Gdrr, Strategy::Alns] {
+    for strategy in [
+        Strategy::SimulatedAnnealing,
+        Strategy::Gdrr,
+        Strategy::Alns,
+        Strategy::Separation,
+    ] {
         let run = || {
             Nester2D::new(
                 Config::default()

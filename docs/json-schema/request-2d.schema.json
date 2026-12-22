@@ -134,7 +134,7 @@
         "strategy": {
           "type": "string",
           "description": "Optimization strategy",
-          "enum": ["blf", "bottomleftfill", "nfp", "nfpguided", "ga", "genetic", "geneticalgorithm", "brkga", "sa", "simulatedannealing", "gdrr", "alns"],
+          "enum": ["blf", "bottomleftfill", "nfp", "nfpguided", "ga", "genetic", "geneticalgorithm", "brkga", "sa", "simulatedannealing", "gdrr", "alns", "separation"],
           "default": "blf"
         },
         "spacing": {
@@ -157,7 +157,7 @@
         },
         "target_utilization": {
           "type": "number",
-          "description": "Target utilization (0.0-1.0): ga, brkga and sa stop once every piece is placed at this utilization or more. Refused (invalid_option) under any other strategy.",
+          "description": "Target utilization (0.0-1.0): ga, brkga, sa and separation stop once every piece is placed at this utilization or more. Refused (invalid_option) under any other strategy.",
           "minimum": 0,
           "maximum": 1
         },
@@ -174,12 +174,12 @@
         },
         "max_iterations": {
           "type": "integer",
-          "description": "Iteration budget for SA, GDRR and ALNS, run as given; a seeded run that ends on it rather than on the time limit is reproduced exactly. Omitted, each strategy uses the budget it is tuned for: 500 for SA, 1000 for GDRR and ALNS in 2D. Refused (invalid_option) under any other strategy.",
+          "description": "Iteration budget for SA, GDRR, ALNS and separation, run as given; a seeded run that ends on it rather than on the time limit is reproduced exactly. Omitted, each strategy uses the budget it is tuned for: 500 for SA, 1000 for GDRR and ALNS, 10000 for separation in 2D. Refused (invalid_option) under any other strategy.",
           "minimum": 1
         },
         "stagnation_limit": {
           "type": "integer",
-          "description": "How long GA, BRKGA (generations) or SA (iterations) may go without a better layout before the search stops. 0 never stops for a stall: GA and BRKGA run on to their generation budget, SA restarts from its best layout each time it has cooled. Omitted, GA and BRKGA stop after 50 generations without improvement and SA when it has cooled. Refused (invalid_option) under any other strategy.",
+          "description": "How long GA, BRKGA (generations) or SA, separation (iterations) may go without a better layout before the search stops. 0 never stops for a stall: GA and BRKGA run on to their generation budget, SA restarts from its best layout each time it has cooled, separation takes large steps again. Omitted, GA and BRKGA stop after 50 generations without improvement, SA when it has cooled and separation when its smallest step fails. Refused (invalid_option) under any other strategy.",
           "minimum": 0,
           "maximum": 4294967295
         },
@@ -199,7 +199,7 @@
         },
         "seed": {
           "type": "integer",
-          "description": "RNG seed for the stochastic strategies (GA, BRKGA, SA, GDRR, ALNS): the same request with the same seed returns the same layout when the run ends on its own budget rather than on time_limit_ms; with time_limit_ms 0 a search runs to its own budget (max_generations, max_iterations). Omit it to seed from entropy",
+          "description": "RNG seed for the stochastic strategies (GA, BRKGA, SA, GDRR, ALNS, separation): the same request with the same seed returns the same layout when the run ends on its own budget rather than on time_limit_ms; with time_limit_ms 0 a search runs to its own budget (max_generations, max_iterations). Omit it to seed from entropy",
           "minimum": 0,
           "maximum": 18446744073709551615
         },

@@ -46,7 +46,7 @@ boundary = {"width": 500, "height": 300}
 
 # Configure solver
 config = {
-    "strategy": "nfp",      # Options: blf, nfp, ga, brkga, sa, gdrr, alns
+    "strategy": "nfp",      # Options: blf, nfp, ga, brkga, sa, gdrr, alns, separation
     "spacing": 2.0,         # Gap between parts
     "time_limit_ms": 30000  # 30 second timeout
 }
@@ -149,35 +149,35 @@ Solve a 2D nesting problem.
   - `width`, `height` (float): Rectangle dimensions, OR
   - `polygon` (list): Custom boundary shape
 - `config`: Solver configuration (optional)
-  - `strategy` (str): "blf", "nfp", "ga", "brkga", "sa", "gdrr", "alns"
+  - `strategy` (str): "blf", "nfp", "ga", "brkga", "sa", "gdrr", "alns", "separation"
   - `spacing` (float): Gap between geometries
   - `margin` (float): Gap from boundary
   - `time_limit_ms` (int): Timeout in milliseconds, at least 0 (0 = no
     limit; default 30000)
-  - `target_utilization` (float): `ga`, `brkga`, `sa` stop once every part is
+  - `target_utilization` (float): `ga`, `brkga`, `sa`, `separation` stop once every part is
     placed at this utilization or more, in [0, 1]
   - `population_size` (int): GA/BRKGA population, at least 2, run as given.
     Omitted, each search uses the size it is tuned for: 30 in 2D
   - `max_generations` (int): GA/BRKGA generation budget, at least 0, run as
     given. Omitted, 50 in 2D
-  - `max_iterations` (int): SA/GDRR/ALNS iteration budget, at least 1; a seeded
+  - `max_iterations` (int): SA/GDRR/ALNS/separation iteration budget, at least 1; a seeded
     run that ends on it rather than on the time limit is reproduced exactly
-  - `stagnation_limit` (int): how long `ga`, `brkga` (generations) or `sa`
-    (iterations) may go without a better layout before the search stops, from 0
+  - `stagnation_limit` (int): how long `ga`, `brkga` (generations) or `sa`,
+    `separation` (iterations) may go without a better layout before the search stops, from 0
     to 4294967295; 0 never stops for a stall (`ga`/`brkga` run on to their
     generation budget, `sa` restarts from its best layout each time it has
-    cooled). Omitted, `ga`/`brkga` stop after 50 generations without
-    improvement and `sa` when it has cooled
+    cooled, `separation` takes large steps again). Omitted, `ga`/`brkga` stop after 50 generations without
+    improvement, `sa` when it has cooled and `separation` when its smallest step fails
   - A setting only some strategies read (`target_utilization`, `population_size`,
     `max_generations`, `max_iterations`, `stagnation_limit`, `crossover_rate`, `mutation_rate`, `seed`) is refused as
     `invalid_option` under a strategy that does not read it, not ignored
   - `crossover_rate` / `mutation_rate` (float): GA crossover and mutation
     probabilities, in [0, 1] (default 0.85 / 0.05)
-  - `seed` (int): RNG seed of `ga`, `brkga`, `sa`, `gdrr`, `alns` and `hybridexact`. The same
+  - `seed` (int): RNG seed of `ga`, `brkga`, `sa`, `gdrr`, `alns`, `separation` and `hybridexact`. The same
     problem with the same seed returns the same layout when the run ends on its
     own budget rather than on the clock (with `time_limit_ms` 0 a search runs to
     its own budget, `max_generations` / `max_iterations`)
-  - `multi_sheet` (bool): Distribute overflow across multiple sheets (default:
+  - `multi_sheet` (bool): Distribute overflow across multiple sheets (not `separation`; default:
     `False`). When `True`, parts that do not fit on one sheet spill onto extra
     sheets instead of becoming unplaced; `sheets_used` reports the sheet count
     and each placement's `sheet_index` selects its sheet with sheet-local
@@ -354,6 +354,7 @@ assert "parameter_out_of_range" in known
 | `sa` | Medium | Better | Balanced speed/quality |
 | `gdrr` | Medium | Better | 2D, ruin-and-recreate on dense layouts |
 | `alns` | Medium | Better | 2D, adaptive neighborhood search |
+| `separation` | Slow | Best | 2D, one rectangular sheet, irregular shapes |
 
 ## Requirements
 

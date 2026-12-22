@@ -134,6 +134,7 @@ pub mod metaheur {
 /// ```
 pub mod geom {
     pub use u_geometry::collision;
+    pub use u_geometry::inscribed;
     pub use u_geometry::minkowski;
     pub use u_geometry::nalgebra_types;
     pub use u_geometry::offset;

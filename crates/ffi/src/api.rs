@@ -1828,6 +1828,7 @@ mod tests {
             ("extremepoint", Strategy::ExtremePoint),
             ("gdrr", Strategy::Gdrr),
             ("alns", Strategy::Alns),
+            ("separation", Strategy::Separation),
             ("exact", Strategy::MilpExact),
         ];
 

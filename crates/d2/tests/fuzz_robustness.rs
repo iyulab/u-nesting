@@ -260,6 +260,7 @@ proptest! {
             Strategy::SimulatedAnnealing,
             Strategy::Gdrr,
             Strategy::Alns,
+            Strategy::Separation,
         ]),
     ) {
         let pieces: Vec<(String, Geometry2D)> = stars

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A 2D strategy, `separation` (Rust `Strategy::Separation`, .NET `Strategy2D.Separation`): it shortens a complete
+  layout, which makes pieces overlap, and moves the overlapping pieces apart until none do (Gardeyn, Vanden Berghe &
+  Wauters 2025, arXiv:2509.13329). The other searches try orders of placement; this one tries positions. It reads
+  `time_limit_ms`, `seed`, `max_iterations` (10000 rounds unless set), `target_utilization` and `stagnation_limit`,
+  and never returns a layout longer than the greedy one it starts from. It lays out one rectangular sheet without
+  holes: another boundary, or `multi_sheet`, is refused (`invalid_option`).
 - `config.stagnation_limit` (Rust `Config::stagnation_limit`, .NET `StagnationLimit`), read by `ga`, `brkga` and `sa`
   in 2D and 3D: how many generations (`ga`, `brkga`) or iterations (`sa`) may pass without a better layout before
   the search stops, from 0 to 4294967295. `0` never stops for a stall: `ga` and `brkga` run on to their generation

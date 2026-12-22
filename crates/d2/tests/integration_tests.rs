@@ -584,6 +584,7 @@ mod metaheuristic_quality_tests {
             Strategy::SimulatedAnnealing,
             Strategy::Gdrr,
             Strategy::Alns,
+            Strategy::Separation,
         ] {
             let started = Instant::now();
             solve_within(Strategy::NfpGuided, big.clone(), 0);
@@ -823,6 +824,7 @@ mod bucket_b_tests {
             Strategy::SimulatedAnnealing,
             Strategy::Gdrr,
             Strategy::Alns,
+            Strategy::Separation,
         ];
         for strat in strategies {
             let piece = Geometry2D::l_shape("L", 30.0, 20.0, 20.0, 10.0)

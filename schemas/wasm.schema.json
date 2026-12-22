@@ -203,7 +203,7 @@
         },
         "max_iterations": {
           "default": null,
-          "description": "SA/GDRR/ALNS iteration budget: a whole number, at least 1. Omitted,\neach strategy uses the budget it is tuned for (see\n`Config::max_iterations`).",
+          "description": "SA/GDRR/ALNS/separation iteration budget: a whole number, at least 1. Omitted,\neach strategy uses the budget it is tuned for (see\n`Config::max_iterations`).",
           "format": "int128",
           "type": [
             "integer",
@@ -211,7 +211,7 @@
           ]
         },
         "multi_sheet": {
-          "description": "Distribute overflow across multiple sheets (2D only).\n\nWhen `true`, parts that do not fit on a single sheet spill onto additional\nsheets instead of becoming unplaced. `sheets_used` then reports the sheet\ncount and each placement's `sheet_index` selects its sheet; placement\ncoordinates are sheet-local (relative to each sheet's origin). Defaults to\n`false` (single-sheet solve).",
+          "description": "Distribute overflow across multiple sheets (2D only; `separation` lays\nout one sheet and refuses it).\n\nWhen `true`, parts that do not fit on a single sheet spill onto additional\nsheets instead of becoming unplaced. `sheets_used` then reports the sheet\ncount and each placement's `sheet_index` selects its sheet; placement\ncoordinates are sheet-local (relative to each sheet's origin). Defaults to\n`false` (single-sheet solve).",
           "type": [
             "boolean",
             "null"
@@ -236,7 +236,7 @@
         },
         "seed": {
           "default": null,
-          "description": "Optional RNG seed for reproducible stochastic runs (GA, BRKGA, SA,\nGDRR, ALNS): a whole number from 0 to 18446744073709551615. A seeded\nrun that ends on its own budget, not on the time limit, is reproduced\nexactly (see `Config::seed`).",
+          "description": "Optional RNG seed for reproducible stochastic runs (GA, BRKGA, SA,\nGDRR, ALNS, separation): a whole number from 0 to 18446744073709551615. A seeded\nrun that ends on its own budget, not on the time limit, is reproduced\nexactly (see `Config::seed`).",
           "format": "int128",
           "type": [
             "integer",
@@ -253,7 +253,7 @@
         },
         "stagnation_limit": {
           "default": null,
-          "description": "GA/BRKGA/SA: how long the search may go without a better layout before\nit stops -- generations (GA, BRKGA) or iterations (SA), a whole number\nfrom 0 to 4294967295. 0 never stops for a stall: GA and BRKGA run on to\ntheir generation budget, SA restarts from its best layout each time it\nhas cooled. Omitted: GA and BRKGA stop after 50 generations without\nimprovement, SA when it has cooled (see `Config::stagnation_limit`).",
+          "description": "GA/BRKGA/SA/separation: how long the search may go without a better\nlayout before it stops -- generations (GA, BRKGA) or iterations (SA,\nseparation), a whole number from 0 to 4294967295. 0 never stops for a stall: GA and BRKGA run on to\ntheir generation budget, SA restarts from its best layout each time it\nhas cooled, separation takes large steps again each time its smallest\nfails. Omitted: GA and BRKGA stop after 50 generations without\nimprovement, SA when it has cooled, separation when its smallest step\nfails (see `Config::stagnation_limit`).",
           "format": "int128",
           "type": [
             "integer",
@@ -268,7 +268,7 @@
           ]
         },
         "target_utilization": {
-          "description": "Target utilization (0.0 - 1.0): ga, brkga and sa stop once every piece\nis placed at this utilization or more. Refused (`invalid_option`)\nunder any other strategy.",
+          "description": "Target utilization (0.0 - 1.0): ga, brkga, sa and separation stop once\nevery piece is placed at this utilization or more. Refused\n(`invalid_option`) under any other strategy.",
           "format": "double",
           "type": [
             "number",

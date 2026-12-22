@@ -184,6 +184,8 @@ enum StrategyArg {
     Gdrr,
     /// Adaptive Large Neighborhood Search
     Alns,
+    /// Overlap separation
+    Separation,
 }
 
 impl From<StrategyArg> for Strategy {
@@ -196,6 +198,7 @@ impl From<StrategyArg> for Strategy {
             StrategyArg::Sa => Strategy::SimulatedAnnealing,
             StrategyArg::Gdrr => Strategy::Gdrr,
             StrategyArg::Alns => Strategy::Alns,
+            StrategyArg::Separation => Strategy::Separation,
         }
     }
 }

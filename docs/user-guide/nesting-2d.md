@@ -118,21 +118,21 @@ layout is read afterwards.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `strategy` | string | `"blf"` | `blf`, `nfp`, `ga`, `brkga`, `sa`, `gdrr` or `alns` (see the [Algorithm Reference](./algorithms.md)) |
+| `strategy` | string | `"blf"` | `blf`, `nfp`, `ga`, `brkga`, `sa`, `gdrr`, `alns` or `separation` (see the [Algorithm Reference](./algorithms.md)) |
 | `spacing` | number | 0 | Minimum distance between parts, at least 0 |
 | `margin` | number | 0 | Minimum distance from the sheet edges, at least 0 |
 | `time_limit_ms` | integer | 30000 | Maximum solving time, at least 0 (0 = no limit) |
-| `target_utilization` | number | none | `ga`, `brkga`, `sa`: stop once every part is placed at this utilization or more, in [0, 1] |
+| `target_utilization` | number | none | `ga`, `brkga`, `sa`, `separation`: stop once every part is placed at this utilization or more, in [0, 1] |
 | `population_size` | integer | 30 | GA/BRKGA population size, at least 2; a value you set is run as given |
 | `max_generations` | integer | 50 | GA/BRKGA generation budget, at least 0; a value you set is run as given |
-| `max_iterations` | integer | 500 (`sa`), 1000 (`gdrr`, `alns`) | SA/GDRR/ALNS iteration budget, at least 1; a seeded run that ends on it rather than on the time limit is reproduced exactly |
-| `stagnation_limit` | integer | 50 (`ga`, `brkga`), none (`sa` stops when it has cooled) | Generations (`ga`, `brkga`) or iterations (`sa`) without a better layout before the search stops, 0 to 4294967295; 0 never stops for a stall -- `ga`/`brkga` run on to their generation budget, `sa` restarts from its best layout each time it has cooled |
+| `max_iterations` | integer | 500 (`sa`), 1000 (`gdrr`, `alns`), 10000 (`separation`) | SA/GDRR/ALNS/separation iteration budget, at least 1; a seeded run that ends on it rather than on the time limit is reproduced exactly |
+| `stagnation_limit` | integer | 50 (`ga`, `brkga`), none (`sa` stops when it has cooled, `separation` when its smallest step fails) | Generations (`ga`, `brkga`) or iterations (`sa`, `separation`) without a better layout before the search stops, 0 to 4294967295; 0 never stops for a stall -- `ga`/`brkga` run on to their generation budget, `sa` restarts from its best layout each time it has cooled, `separation` takes large steps again |
 | `crossover_rate` | number | 0.85 | GA crossover probability, in [0, 1] |
 | `mutation_rate` | number | 0.05 | GA mutation probability, in [0, 1] |
 
 A setting that only some strategies read (`target_utilization`, `population_size`, `max_generations`, `max_iterations`, `stagnation_limit`, `crossover_rate`, `mutation_rate`, `seed`) is refused as `invalid_option` when the request's strategy does not read it, with the strategies that do in the message -- it is not accepted and ignored.
-| `seed` | integer | none | RNG seed of `ga`, `brkga`, `sa`, `gdrr`, `alns`: the same request and seed give the same layout when the run ends on its own budget, not on the clock — with `time_limit_ms` 0 a search runs to its own budget (`max_generations`, `max_iterations`) |
-| `multi_sheet` | boolean | false | Spill overflow onto additional sheets (sheet-local coords; `sheet_index` selects the sheet) |
+| `seed` | integer | none | RNG seed of `ga`, `brkga`, `sa`, `gdrr`, `alns`, `separation`: the same request and seed give the same layout when the run ends on its own budget, not on the clock — with `time_limit_ms` 0 a search runs to its own budget (`max_generations`, `max_iterations`) |
+| `multi_sheet` | boolean | false | Spill overflow onto additional sheets (sheet-local coords; `sheet_index` selects the sheet); `separation` refuses it |
 
 The settings of one strategy are not read by another: `population_size` and the
 rates mean nothing to `blf`. Nothing else is configurable through a request;
@@ -349,6 +349,7 @@ simplified = simplify_polygon(original, tolerance=1.0)
 | Irregular shapes | `nfp` |
 | Production quality | `ga` or `brkga` |
 | Large quantity | `alns` |
+| Irregular shapes on one strip, time to spend | `separation` |
 
 ### 3. Set Time Limits
 

@@ -82,7 +82,7 @@ fn into_py<'py, T: Serialize>(py: Python<'py>, response: &T) -> PyResult<Bound<'
 ///         - width, height: For rectangular boundary
 ///         - polygon: For arbitrary boundary shape
 ///     config: Optional configuration dictionary with keys:
-///         - strategy: "blf", "nfp", "ga", "brkga", "sa", "gdrr", "alns"
+///         - strategy: "blf", "nfp", "ga", "brkga", "sa", "gdrr", "alns", "separation"
 ///         - spacing: Minimum distance between two placed geometries
 ///         - margin: Minimum distance from a geometry to the boundary edge
 ///         - time_limit_ms: Maximum computation time

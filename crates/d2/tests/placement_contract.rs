@@ -13,7 +13,7 @@ use u_nesting_d2::{
 };
 
 /// Every strategy compiled without the `milp` feature.
-const STRATEGIES: [Strategy; 7] = [
+const STRATEGIES: [Strategy; 8] = [
     Strategy::BottomLeftFill,
     Strategy::NfpGuided,
     Strategy::GeneticAlgorithm,
@@ -21,7 +21,17 @@ const STRATEGIES: [Strategy; 7] = [
     Strategy::SimulatedAnnealing,
     Strategy::Gdrr,
     Strategy::Alns,
+    Strategy::Separation,
 ];
+
+/// Those that take a boundary of any shape: separation shortens a rectangle
+/// and refuses another boundary, or one with holes.
+fn any_boundary() -> Vec<Strategy> {
+    STRATEGIES
+        .into_iter()
+        .filter(|&s| s != Strategy::Separation)
+        .collect()
+}
 
 /// Clearances are computed as offsets that may exceed the request by the arc
 /// allowance (0.12 %), and never fall short of it beyond float noise.
@@ -320,7 +330,7 @@ proptest! {
         spacing in 0.5f64..15.0,
         margin in 0.0f64..25.0,
         concave in any::<bool>(),
-        strategy in prop::sample::select(STRATEGIES.to_vec()),
+        strategy in prop::sample::select(any_boundary()),
     ) {
         let ring: Vec<Point> = if concave {
             vec![(0.0, 0.0), (400.0, 0.0), (400.0, 150.0), (150.0, 150.0), (150.0, 400.0), (0.0, 400.0)]
@@ -362,7 +372,7 @@ fn the_margin_holds_along_a_slanted_edge() {
     let pieces = [Geometry2D::rectangle("s", 70.0, 70.0)
         .with_quantity(24)
         .with_rotations(vec![0.0])];
-    for strategy in STRATEGIES {
+    for strategy in any_boundary() {
         // The greedy strategies get no time limit, so the count below measures
         // the packing rather than how fast the build is.
         let greedy = matches!(strategy, Strategy::BottomLeftFill | Strategy::NfpGuided);
@@ -416,7 +426,7 @@ fn the_ring_around_a_hole_is_filled() {
     // comes back part-empty while the layout looks successful.
     // Each search is bounded by a limit here, not left unlimited: 0
     // runs a search to its iteration budget, minutes on 80 pieces.
-    for strategy in STRATEGIES {
+    for strategy in any_boundary() {
         let result = Nester2D::new(config(strategy).with_time_limit(15_000))
             .solve(&pieces, &boundary)
             .unwrap();
@@ -440,7 +450,7 @@ proptest! {
         legs in prop::collection::vec((25.0f64..60.0, 25.0f64..60.0, 8.0f64..20.0), 1..3),
         spacing in 0.5f64..10.0,
         margin in 0.0f64..15.0,
-        strategy in prop::sample::select(STRATEGIES.to_vec()),
+        strategy in prop::sample::select(any_boundary()),
     ) {
         let (hx, hy, hw, hh) = hole;
         let hole_ring: Vec<Point> = vec![(hx, hy), (hx + hw, hy), (hx + hw, hy + hh), (hx, hy + hh)];

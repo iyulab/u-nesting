@@ -18,6 +18,7 @@ refused, not ignored. What a request cannot set is fixed, and named here.
 | `sa` | ✓ | ✓ | ★★☆☆☆ | ★★★★☆ | Global optimization |
 | `gdrr` | ✓ | - | ★★★☆☆ | ★★★★☆ | Hybrid, balanced |
 | `alns` | ✓ | - | ★★☆☆☆ | ★★★★★ | Large instances |
+| `separation` | ✓ | - | ★★☆☆☆ | ★★★★★ | Irregular shapes on one strip |
 | `milpexact` | ✓ | - | ★☆☆☆☆ | ★★★★★ | Optimal solutions (small instances; `milp` builds) |
 
 ## Heuristic Algorithms
@@ -306,6 +307,42 @@ iterations, updating the operator weights every 50 with a reaction factor of
 ```python
 config = {
     "strategy": "alns",
+    "time_limit_ms": 60000
+}
+result = u_nesting.solve_2d(parts, sheet, config=config)
+```
+
+### Overlap Separation
+
+**Strategy key**: `separation`
+
+The other searches build a layout piece by piece and never let two pieces
+overlap; this one moves the pieces of a complete layout.
+
+**Algorithm**:
+1. Start from the shorter of the greedy NFP and the bottom-left layout
+2. Shorten the strip by a share of its length and pull in the pieces that stick out, which makes them overlap
+3. Move overlapping pieces one at a time to where they overlap least; a pair that keeps overlapping weighs more each round
+4. No overlap left: keep the shorter layout and shorten again. Otherwise go back to the last layout without overlaps and shorten by half as much
+5. Stop when the smallest shortening fails, or at a limit
+
+The answer is always a layout without overlaps, never longer than the start.
+
+**Parameters**: `time_limit_ms`, `seed`, `max_iterations` (rounds of step 3 over
+the run, 10000), `target_utilization`, `stagnation_limit` (rounds since the last
+shorter layout; 0 takes large steps again instead of stopping).
+
+**Limits**:
+- One sheet: `multi_sheet` is refused
+- A rectangular boundary without holes: any other is refused (`invalid_option`, `boundary`)
+- When the start does not place every piece, that layout is the answer
+
+Reference: Gardeyn, Vanden Berghe & Wauters (2025), "An open-source heuristic to
+reboot 2D nesting research", arXiv:2509.13329.
+
+```python
+config = {
+    "strategy": "separation",
     "time_limit_ms": 60000
 }
 result = u_nesting.solve_2d(parts, sheet, config=config)

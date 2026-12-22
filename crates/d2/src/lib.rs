@@ -8,7 +8,7 @@
 //! ## Features
 //!
 //! - Polygon geometry with holes support
-//! - Multiple placement strategies (BLF, NFP-guided, GA, BRKGA, SA)
+//! - Multiple placement strategies (BLF, NFP-guided, GA, BRKGA, SA, overlap separation)
 //! - Convex hull and convexity detection
 //! - Configurable rotation and mirroring constraints
 //! - NFP-based collision-free placement
@@ -76,6 +76,7 @@ pub mod placement_utils;
 pub mod pocket;
 pub(crate) mod polygon_ops;
 pub mod sa_nesting;
+pub mod separation;
 pub mod spatial_index;
 
 /// Computes valid placement bounds and clamps a position to keep geometry within boundary.

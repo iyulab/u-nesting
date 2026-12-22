@@ -6,12 +6,13 @@ use std::time::{Duration, Instant};
 
 use u_nesting_d2::{Boundary2D, Config, Geometry2D, Nester2D, Solver, Strategy};
 
-const STRATEGIES: [Strategy; 5] = [
+const STRATEGIES: [Strategy; 6] = [
     Strategy::GeneticAlgorithm,
     Strategy::Brkga,
     Strategy::SimulatedAnnealing,
     Strategy::Gdrr,
     Strategy::Alns,
+    Strategy::Separation,
 ];
 
 fn l_pieces(count_per_kind: usize) -> Vec<Geometry2D> {

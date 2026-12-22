@@ -445,7 +445,7 @@ public class ContractTests
     private static bool Population(Strategy2D s) => s is Strategy2D.GeneticAlgorithm or Strategy2D.Brkga;
     private static bool Population(Strategy3D s) => s is Strategy3D.GeneticAlgorithm or Strategy3D.Brkga;
     private static bool Seeded(Strategy2D s) =>
-        s is Strategy2D.GeneticAlgorithm or Strategy2D.Brkga or Strategy2D.SimulatedAnnealing or Strategy2D.Gdrr or Strategy2D.Alns;
+        s is Strategy2D.GeneticAlgorithm or Strategy2D.Brkga or Strategy2D.SimulatedAnnealing or Strategy2D.Gdrr or Strategy2D.Alns or Strategy2D.Separation;
     private static bool Seeded(Strategy3D s) =>
         s is Strategy3D.GeneticAlgorithm or Strategy3D.Brkga or Strategy3D.SimulatedAnnealing;
 

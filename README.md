@@ -189,6 +189,7 @@ u-nesting/
 │   ├── nfp.rs        # No Fit Polygon
 │   ├── nester.rs     # Nester2D: placement and search strategies
 │   └── *_nesting.rs  # GA, BRKGA, SA, GDRR, ALNS for 2D
+│   ├── separation.rs # Overlap separation
 │
 ├── d3/               # 3D Module
 │   ├── geometry.rs   # Box (Geometry3D)
@@ -214,10 +215,11 @@ u-nesting/
 | **SA** (Simulated Annealing) | Temperature-based neighborhood search | ★★★★☆ | ★★★☆☆ |
 | **GDRR** (Goal-Driven Ruin and Recreate) | Removes and re-inserts parts of the layout | ★★★★☆ | ★★★☆☆ |
 | **ALNS** (Adaptive Large Neighborhood Search) | Destroy-repair with operator selection | ★★★★★ | ★★☆☆☆ |
+| **Separation** | Shortens a layout and moves the parts that then overlap apart; one rectangular sheet | ★★★★★ | ★★☆☆☆ |
 
 ### What the 2D heuristic and search strategies guarantee
 
-BLF, NFP, GA, BRKGA, SA, GDRR and ALNS (the optional exact MILP strategies are
+BLF, NFP, GA, BRKGA, SA, GDRR, ALNS and separation (the optional exact MILP strategies are
 not covered here):
 
 - **`spacing`** is the minimum distance between any two placed parts (it may be
@@ -231,7 +233,7 @@ not covered here):
 - **`time_limit_ms`** bounds the whole solve: the search strategies return the
   best layout found within it, plus the time of the bottom-left pass they are
   compared against.
-- The search strategies (GA, BRKGA, SA, GDRR, ALNS) never return a layout that
+- The search strategies (GA, BRKGA, SA, GDRR, ALNS, separation) never return a layout that
   places fewer parts, or uses more length, than bottom-left fill on the same
   input — nor than greedy NFP placement, whenever that pass completes within
   the time limit (it runs first, inside the limit).

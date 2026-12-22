@@ -31,7 +31,7 @@ function call(mode, request) {
 // noticeably better than BLF, so the first run shows the optimizer working rather than
 // a naive baseline with many unplaced parts (users can still pick BLF for the baseline).
 const VALID = {
-  '2d': ['nfp', 'blf', 'ga', 'brkga', 'sa', 'gdrr', 'alns'],
+  '2d': ['nfp', 'blf', 'ga', 'brkga', 'sa', 'gdrr', 'alns', 'separation'],
   '3d': ['blf', 'ep', 'ga', 'brkga', 'sa'],
 };
 

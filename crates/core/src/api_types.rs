@@ -364,7 +364,7 @@ pub struct ConfigRequest {
         feature = "tsify",
         tsify(
             optional,
-            type = "\"blf\" | \"nfp\" | \"ga\" | \"brkga\" | \"sa\" | \"ep\" | \"gdrr\" | \"alns\" | \"milpexact\" | \"hybridexact\" | null"
+            type = "\"blf\" | \"nfp\" | \"ga\" | \"brkga\" | \"sa\" | \"ep\" | \"gdrr\" | \"alns\" | \"separation\" | \"milpexact\" | \"hybridexact\" | null"
         )
     )]
     pub strategy: Option<String>,
@@ -374,9 +374,9 @@ pub struct ConfigRequest {
     #[cfg_attr(feature = "tsify", tsify(optional, type = "number | null"))]
     pub time_limit_ms: Option<i128>,
 
-    /// Target utilization (0.0 - 1.0): ga, brkga and sa stop once every piece
-    /// is placed at this utilization or more. Refused (`invalid_option`)
-    /// under any other strategy.
+    /// Target utilization (0.0 - 1.0): ga, brkga, sa and separation stop once
+    /// every piece is placed at this utilization or more. Refused
+    /// (`invalid_option`) under any other strategy.
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub target_utilization: Option<f64>,
 
@@ -393,19 +393,21 @@ pub struct ConfigRequest {
     #[cfg_attr(feature = "tsify", tsify(optional, type = "number | null"))]
     pub max_generations: Option<i128>,
 
-    /// SA/GDRR/ALNS iteration budget: a whole number, at least 1. Omitted,
+    /// SA/GDRR/ALNS/separation iteration budget: a whole number, at least 1. Omitted,
     /// each strategy uses the budget it is tuned for (see
     /// `Config::max_iterations`).
     #[serde(default, deserialize_with = "whole::optional")]
     #[cfg_attr(feature = "tsify", tsify(optional, type = "number | null"))]
     pub max_iterations: Option<i128>,
 
-    /// GA/BRKGA/SA: how long the search may go without a better layout before
-    /// it stops -- generations (GA, BRKGA) or iterations (SA), a whole number
-    /// from 0 to 4294967295. 0 never stops for a stall: GA and BRKGA run on to
+    /// GA/BRKGA/SA/separation: how long the search may go without a better
+    /// layout before it stops -- generations (GA, BRKGA) or iterations (SA,
+    /// separation), a whole number from 0 to 4294967295. 0 never stops for a stall: GA and BRKGA run on to
     /// their generation budget, SA restarts from its best layout each time it
-    /// has cooled. Omitted: GA and BRKGA stop after 50 generations without
-    /// improvement, SA when it has cooled (see `Config::stagnation_limit`).
+    /// has cooled, separation takes large steps again each time its smallest
+    /// fails. Omitted: GA and BRKGA stop after 50 generations without
+    /// improvement, SA when it has cooled, separation when its smallest step
+    /// fails (see `Config::stagnation_limit`).
     #[serde(default, deserialize_with = "whole::optional")]
     #[cfg_attr(feature = "tsify", tsify(optional, type = "number | null"))]
     pub stagnation_limit: Option<i128>,
@@ -419,14 +421,15 @@ pub struct ConfigRequest {
     pub mutation_rate: Option<f64>,
 
     /// Optional RNG seed for reproducible stochastic runs (GA, BRKGA, SA,
-    /// GDRR, ALNS): a whole number from 0 to 18446744073709551615. A seeded
+    /// GDRR, ALNS, separation): a whole number from 0 to 18446744073709551615. A seeded
     /// run that ends on its own budget, not on the time limit, is reproduced
     /// exactly (see `Config::seed`).
     #[serde(default, deserialize_with = "whole::optional")]
     #[cfg_attr(feature = "tsify", tsify(optional, type = "number | null"))]
     pub seed: Option<i128>,
 
-    /// Distribute overflow across multiple sheets (2D only).
+    /// Distribute overflow across multiple sheets (2D only; `separation` lays
+    /// out one sheet and refuses it).
     ///
     /// When `true`, parts that do not fit on a single sheet spill onto additional
     /// sheets instead of becoming unplaced. `sheets_used` then reports the sheet
@@ -2022,8 +2025,19 @@ mod dto_strictness_tests {
             names(&catalog.three_d),
             ["blf", "ga", "brkga", "sa", "ep"].map(String::from)
         );
-        assert!(names(&catalog.two_d)
-            .starts_with(&["blf", "nfp", "ga", "brkga", "sa", "gdrr", "alns"].map(String::from)));
+        assert!(names(&catalog.two_d).starts_with(
+            &[
+                "blf",
+                "nfp",
+                "ga",
+                "brkga",
+                "sa",
+                "gdrr",
+                "alns",
+                "separation"
+            ]
+            .map(String::from)
+        ));
         // Every setting is read by some strategy in some dimension.
         for setting in crate::solver::SETTINGS {
             assert!(
@@ -2387,6 +2401,7 @@ mod dto_strictness_tests {
             json!({ "strategy": "brkga", "population_size": 40, "max_generations": 10, "seed": 7, "target_utilization": 0.8 }),
             json!({ "strategy": "sa", "seed": 7, "target_utilization": 0.8 }),
             json!({ "strategy": "alns", "seed": 7 }),
+            json!({ "strategy": "separation", "seed": 7, "target_utilization": 0.8, "max_iterations": 100, "stagnation_limit": 0 }),
             json!({ "strategy": "hybridexact", "seed": 7 }),
         ] {
             assert!(config(body.clone()).is_ok(), "{body}");

@@ -14,6 +14,7 @@ use crate::nfp::{
 #[cfg(feature = "milp")]
 use crate::nfp_cm_solver::run_nfp_cm_nesting;
 use crate::sa_nesting::run_sa_nesting;
+use crate::separation::{run_separation, SeparationConfig};
 use crate::validate_and_filter_placements;
 use u_nesting_core::alns::AlnsConfig;
 use u_nesting_core::brkga::BrkgaConfig;
@@ -253,6 +254,7 @@ impl Nester2D {
             }
             Strategy::Gdrr => self.gdrr(geometries, boundary, progress),
             Strategy::Alns => self.alns(geometries, boundary, progress),
+            Strategy::Separation => self.separation(geometries, boundary, progress),
             #[cfg(feature = "milp")]
             Strategy::MilpExact => self.milp_exact(geometries, boundary),
             #[cfg(feature = "milp")]
@@ -868,6 +870,42 @@ impl Nester2D {
         Ok(self.not_worse_than_baselines(result, geometries, boundary, greedy))
     }
 
+    /// Overlap separation ([`crate::separation`]), from the shorter of the
+    /// greedy start and the bottom-left fill. It never returns a longer layout
+    /// than either.
+    fn separation(
+        &self,
+        geometries: &[Geometry2D],
+        boundary: &Boundary2D,
+        progress: Option<&ProgressCallback>,
+    ) -> Result<SolveResult<f64>> {
+        let (greedy, time_limit_ms) =
+            self.greedy_start(geometries, boundary, self.search_budget_ms(), progress);
+        let filled = self.bottom_left_fill(geometries, boundary)?;
+        let start = self.not_worse_than_baselines(
+            greedy.unwrap_or_else(|| filled.clone()),
+            geometries,
+            boundary,
+            Some(filled),
+        );
+        let settings = SeparationConfig {
+            max_iterations: self.iteration_budget(10_000),
+            time_limit_ms,
+            stagnation_limit: self.config.stagnation_limit.map(u64::from),
+            target_density: self.config.target_utilization,
+            seed: self.config.seed,
+        };
+        Ok(run_separation(
+            geometries,
+            boundary,
+            &self.config,
+            &settings,
+            start,
+            &self.cancelled,
+            progress,
+        ))
+    }
+
     /// MILP-based exact solver.
     ///
     /// Uses the NFP Covering Model formulation (`nfp_cm_solver`) — the other
@@ -1275,6 +1313,12 @@ impl Nester2D {
                 ));
             }
         }
+        if strategy == Strategy::Separation && !crate::separation::can_shorten(boundary) {
+            return Err(Error::invalid_option(
+                "boundary",
+                "strategy \"separation\" shortens a rectangle or a strip; for a boundary of another shape, or with holes, choose another strategy".to_string(),
+            ));
+        }
         Ok(())
     }
 
@@ -1352,6 +1396,19 @@ impl Nester2D {
         progress: Option<&ProgressCallback>,
     ) -> Result<SolveResult<f64>> {
         self.validate(geometries, boundary)?;
+        if !self
+            .config
+            .strategy
+            .reads_setting(Dimension::TwoD, "multi_sheet")
+        {
+            return Err(Error::invalid_option(
+                "multi_sheet",
+                format!(
+                    "strategy \"{}\" lays out one sheet and does not read multi_sheet; leave it out",
+                    self.config.strategy.name()
+                ),
+            ));
+        }
         self.cancelled.store(false, Ordering::Relaxed);
         let start = Timer::now();
 

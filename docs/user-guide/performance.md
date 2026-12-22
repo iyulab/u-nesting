@@ -76,11 +76,18 @@ The Rust API runs each search with a configuration of the caller's own --
 equivalent functions in `gdrr_nesting`, `alns_nesting`, `brkga_nesting` and
 `ga_nesting`.
 
+### Separation
+
+One iteration is a round that repositions every overlapping piece once; 10000
+rounds unless `max_iterations` says otherwise. The cost of a round grows with
+the number of pieces and of their vertices, so simplifying outlines pays off
+here as well.
+
 ### Time budget of a 2D search
 
 A 2D search runs for the whole of `time_limit_ms` (a multi-sheet solve shares
 the limit among its sheets); with `time_limit_ms` 0 it runs until its own budget
-— `max_generations` for GA and BRKGA, `max_iterations` for SA, GDRR and ALNS —
+— `max_generations` for GA and BRKGA, `max_iterations` for SA, GDRR, ALNS and separation —
 which can take minutes on a large request. It first runs the greedy
 NFP placement inside that budget, then searches from it, and never returns a
 layout worse than bottom-left fill.

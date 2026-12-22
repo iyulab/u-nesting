@@ -240,17 +240,18 @@ interface Request2D {
     population_size?: number;          // GA/BRKGA population, >= 2, run as given
                                        //   (omitted: 30, what the 2D searches are tuned for)
     max_generations?: number;          // GA/BRKGA generation budget, >= 0, run as given
-    max_iterations?: number;           // SA/GDRR/ALNS iteration budget, >= 1, run as given
-    stagnation_limit?: number;         // GA/BRKGA generations or SA iterations without a better layout before
-                                       // the search stops; 0 = never (SA restarts when cooled). Default: GA/BRKGA 50, SA until cooled
-                                       //   (omitted: 500 for sa, 1000 for gdrr and alns)
+    max_iterations?: number;           // SA/GDRR/ALNS/separation iteration budget, >= 1, run as given
+                                       //   (omitted: 500 for sa, 1000 for gdrr and alns, 10000 for separation)
+    stagnation_limit?: number;         // GA/BRKGA generations or SA/separation iterations without a better
+                                       //   layout before the search stops; 0 = never. Default: GA/BRKGA 50,
+                                       //   SA until cooled, separation until its smallest step fails
     crossover_rate?: number;           // GA crossover rate (default: 0.85)
     mutation_rate?: number;            // GA mutation rate (default: 0.05)
     time_limit_ms?: number;            // Time limit in ms for the whole solve (default 30000; 0 = none:
                                        //   a search then runs to its own budget)
     target_utilization?: number;       // Stop early if reached
-    seed?: number;                     // RNG seed of ga, brkga, sa, gdrr, alns (see below)
-    multi_sheet?: boolean;             // Spill overflow onto extra sheets (default: false)
+    seed?: number;                     // RNG seed of ga, brkga, sa, gdrr, alns, separation (see below)
+    multi_sheet?: boolean;             // Spill overflow onto extra sheets (default: false; not separation)
   };
 }
 ```
@@ -397,6 +398,7 @@ Declared as `StrategyCatalog` — `{ "2d": StrategyInfo[]; "3d": StrategyInfo[] 
 | `sa` | Simulated Annealing |
 | `gdrr` | Goal-Driven Ruin and Recreate |
 | `alns` | Adaptive Large Neighborhood Search |
+| `separation` | Shortens a layout and moves the parts that then overlap apart (one rectangular sheet) |
 
 ### Available 3D Strategies
 
