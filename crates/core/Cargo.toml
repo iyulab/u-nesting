@@ -22,7 +22,7 @@ rand.workspace = true
 # (performance.now()). Restores time_limit_ms termination on wasm.
 web-time = "1"
 u-metaheur = "0.20"
-u-geometry = "0.7"
+u-geometry = "0.8"
 # TypeScript declarations of the wire types, for the WebAssembly binding.
 tsify = { version = "0.5", default-features = false, features = ["js"], optional = true }
 # What the `tsify` derive expands to names `wasm_bindgen`.
