@@ -127,7 +127,9 @@ struct Shape {
 }
 
 impl Shape {
-    fn new(geometry: &Geometry2D, spacing: f64) -> Self {
+    /// # Errors
+    /// Why the run must end, if it must before every orientation is ready.
+    fn new(geometry: &Geometry2D, spacing: f64, limits: &Limits) -> Result<Self, StopReason> {
         let exterior = geometry.exterior();
         let diameter = exterior
             .iter()
@@ -141,13 +143,16 @@ impl Shape {
         let orientations = mirrors
             .iter()
             .flat_map(|&mirrored| geometry.rotations().into_iter().map(move |r| (mirrored, r)))
-            .map(|(mirrored, rotation)| Oriented::new(exterior, rotation, mirrored, spacing))
-            .collect();
-        Self {
+            .map(|(mirrored, rotation)| {
+                limits.check()?;
+                Ok(Oriented::new(exterior, rotation, mirrored, spacing))
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
             orientations,
             diameter,
             size: area(&convex_hull(exterior)).sqrt(),
-        }
+        })
     }
 }
 
@@ -361,6 +366,10 @@ impl Limits<'_> {
         }
     }
 
+    fn check(&self) -> Result<(), StopReason> {
+        self.interrupted().map_or(Ok(()), Err)
+    }
+
     /// As [`Self::interrupted`], or the rounds have run out: `iterations` in
     /// all, `stalled` of them since the last shorter layout.
     fn spent(&self, iterations: u64, stalled: u64) -> Option<StopReason> {
@@ -463,12 +472,17 @@ impl Search<'_> {
 
     /// The position where the piece overlaps least among those drawn over the
     /// strip and near its own, the best of them refined.
-    fn reposition(&mut self, piece: usize) -> Pose {
+    ///
+    /// # Errors
+    /// Why the run must end, if it must before the position is found: among
+    /// many pieces one search takes long enough to overrun a short limit.
+    fn reposition(&mut self, piece: usize) -> Result<Pose, StopReason> {
         let current = self.poses[piece];
         let shape = self.strip.shape(piece);
         let (orientations, diameter) = (shape.orientations.len(), shape.diameter);
         let mut drawn = vec![(self.cost(piece, current), current)];
         for _ in 0..SAMPLES_ANYWHERE {
+            self.limits.check()?;
             let orientation = self.rng.random_range(0..orientations);
             if let Some((lo, hi)) = self.strip.bounds(piece, orientation) {
                 let t = (self.draw(lo.0, hi.0), self.draw(lo.1, hi.1));
@@ -479,6 +493,7 @@ impl Search<'_> {
         if let Some((lo, hi)) = self.strip.bounds(piece, current.orientation) {
             let reach = NEAR * diameter;
             for _ in 0..SAMPLES_NEAR {
+                self.limits.check()?;
                 let t = (
                     (current.t.0 + self.draw(-reach, reach)).clamp(lo.0, hi.0),
                     (current.t.1 + self.draw(-reach, reach)).clamp(lo.1, hi.1),
@@ -503,22 +518,29 @@ impl Search<'_> {
         }
         let mut best = chosen[0];
         for (cost, pose) in chosen {
-            let refined = self.refine(piece, cost, pose, diameter);
+            let refined = self.refine(piece, cost, pose, diameter)?;
             if refined.0 < best.0 {
                 best = refined;
             }
         }
-        best.1
+        Ok(best.1)
     }
 
     /// Coordinate descent with a halving step.
-    fn refine(&mut self, piece: usize, cost: f64, pose: Pose, diameter: f64) -> (f64, Pose) {
+    fn refine(
+        &mut self,
+        piece: usize,
+        cost: f64,
+        pose: Pose,
+        diameter: f64,
+    ) -> Result<(f64, Pose), StopReason> {
         let (mut cost, mut pose) = (cost, pose);
         let Some((lo, hi)) = self.strip.bounds(piece, pose.orientation) else {
-            return (cost, pose);
+            return Ok((cost, pose));
         };
         let mut step = FIRST_STEP * diameter;
         while cost > 0.0 && step > LAST_STEP * diameter {
+            self.limits.check()?;
             let mut improved = false;
             for (dx, dy) in [(step, 0.0), (-step, 0.0), (0.0, step), (0.0, -step)] {
                 let t = (
@@ -538,27 +560,24 @@ impl Search<'_> {
                 step /= 2.0;
             }
         }
-        (cost, pose)
+        Ok((cost, pose))
     }
 
     /// One round: every overlapping piece is repositioned once, in a random
     /// order.
-    fn round(&mut self, pairs: &Pairs) -> Option<StopReason> {
+    fn round(&mut self, pairs: &Pairs) -> Result<(), StopReason> {
         let mut overlapping: Vec<usize> = (0..self.poses.len())
             .filter(|&i| pairs.row(i).iter().any(|&v| v > 0.0))
             .collect();
         overlapping.shuffle(&mut self.rng);
         for piece in overlapping {
-            if let Some(reason) = self.limits.interrupted() {
-                return Some(reason);
-            }
-            let pose = self.reposition(piece);
+            let pose = self.reposition(piece)?;
             self.poses[piece] = pose;
             self.strip
                 .oriented(piece, pose)
                 .placed_at(pose.t, &mut self.rings[piece]);
         }
-        None
+        Ok(())
     }
 
     fn update_weights(&mut self, pairs: &Pairs) {
@@ -594,7 +613,7 @@ impl Search<'_> {
                 if let Some(reason) = self.limits.spent(self.iterations, stalled) {
                     return Separated::Interrupted(reason);
                 }
-                if let Some(reason) = self.round(&pairs) {
+                if let Err(reason) = self.round(&pairs) {
                     return Separated::Interrupted(reason);
                 }
                 self.iterations += 1;
@@ -665,12 +684,25 @@ pub(crate) fn run_separation(
         .enumerate()
         .flat_map(|(g, geometry)| (0..geometry.quantity()).map(move |k| (g, k)))
         .collect();
+    // The start may have used the whole limit: then there is nothing to add.
+    let shapes = match geometries
+        .iter()
+        .map(|g| Shape::new(g, config.spacing, &limits))
+        .collect()
+    {
+        Ok(shapes) => shapes,
+        Err(stop_reason) => {
+            return SolveResult {
+                strategy: Some("Separation".to_string()),
+                iterations: Some(0),
+                stop_reason,
+                ..start
+            }
+        }
+    };
     let mut strip = Strip {
         shape_of: pieces.iter().map(|&(g, _)| g).collect(),
-        shapes: geometries
-            .iter()
-            .map(|g| Shape::new(g, config.spacing))
-            .collect(),
+        shapes,
         spacing: config.spacing,
         tolerance: 1e-9 * across,
         axis: PackingAxis::of(boundary),
