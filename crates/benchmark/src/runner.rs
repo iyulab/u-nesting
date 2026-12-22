@@ -3,7 +3,8 @@
 use crate::dataset::{Dataset, ExpandedItem, Shape};
 use crate::result::{BenchmarkResult, RunResult};
 use instant::Instant;
-use u_nesting_core::{Config, Strategy};
+use u_nesting_core::solver::Dimension;
+use u_nesting_core::{Config, Solver, Strategy};
 use u_nesting_d2::check::{check_layout, LayoutRules};
 use u_nesting_d2::{Boundary2D, Geometry2D, Nester2D};
 
@@ -24,6 +25,9 @@ pub struct BenchmarkConfig {
     pub max_generations: Option<u32>,
     /// SA/GDRR/ALNS iteration budget; `None` leaves it to each strategy.
     pub max_iterations: Option<u64>,
+    /// How long a search may go without a better layout; 0 never stops for a
+    /// stall, `None` leaves it to each strategy.
+    pub stagnation_limit: Option<u32>,
     /// Seed of the first run; run `i` uses `seed + i`. `None` seeds every run
     /// from system entropy.
     pub seed: Option<u64>,
@@ -43,6 +47,7 @@ impl Default for BenchmarkConfig {
             population_size: None,
             max_generations: None,
             max_iterations: None,
+            stagnation_limit: None,
             seed: None,
         }
     }
@@ -67,11 +72,12 @@ impl BenchmarkConfig {
     }
 
     /// Lets the time limit, not each strategy's own generation and iteration
-    /// budget, end a run: every strategy gets the whole clock, so strategies
+    /// budget or stall limit, end a run: every strategy gets the whole clock, so strategies
     /// compare at equal time.
     pub fn with_clock_bound(mut self) -> Self {
         self.max_generations = Some(u32::MAX);
         self.max_iterations = Some(u64::MAX);
+        self.stagnation_limit = Some(0);
         self
     }
 
@@ -97,6 +103,7 @@ impl BenchmarkConfig {
             population_size: None,
             max_generations: None,
             max_iterations: None,
+            stagnation_limit: None,
             seed: None,
         }
     }
@@ -117,6 +124,7 @@ impl BenchmarkConfig {
             population_size: None,
             max_generations: None,
             max_iterations: None,
+            stagnation_limit: None,
             seed: None,
         }
     }
@@ -171,14 +179,21 @@ impl BenchmarkRunner {
                 solver_config.population_size = self.config.population_size;
                 solver_config.max_generations = self.config.max_generations;
                 solver_config.max_iterations = self.config.max_iterations;
+                if strategy.reads_setting(Dimension::TwoD, "stagnation_limit") {
+                    solver_config.stagnation_limit = self.config.stagnation_limit;
+                }
                 let seed = self.config.seed.map(|s| s + run_idx as u64);
                 solver_config.seed = seed;
 
                 let nester = Nester2D::new(solver_config);
 
                 let start = Instant::now();
-                // Use multi-strip solve to automatically handle overflow
-                let result = nester.solve_multi_strip(&geometries, &boundary);
+                // Overflow goes to further sheets, where the strategy lays out several.
+                let result = if strategy.reads_setting(Dimension::TwoD, "multi_sheet") {
+                    nester.solve_multi_strip(&geometries, &boundary)
+                } else {
+                    nester.solve(&geometries, &boundary)
+                };
                 let elapsed = start.elapsed().as_millis() as u64;
 
                 match result {
