@@ -354,7 +354,7 @@ assert "parameter_out_of_range" in known
 | `sa` | Medium | Better | Balanced speed/quality |
 | `gdrr` | Medium | Better | 2D, ruin-and-recreate on dense layouts |
 | `alns` | Medium | Better | 2D, adaptive neighborhood search |
-| `separation` | Slow | Best | 2D, one rectangular sheet, irregular shapes |
+| `separation` | Slow | Best | 2D, one rectangular sheet, irregular shapes, a minute or more |
 
 ## Requirements
 

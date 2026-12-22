@@ -217,6 +217,11 @@ u-nesting/
 | **ALNS** (Adaptive Large Neighborhood Search) | Destroy-repair with operator selection | ★★★★★ | ★★☆☆☆ |
 | **Separation** | Shortens a layout and moves the parts that then overlap apart; one rectangular sheet | ★★★★★ | ★★☆☆☆ |
 
+Separation needs time: on irregular strip-packing instances run on one thread
+it gave denser layouts than ALNS on average at half a minute and gained more at
+two minutes, but not on every instance -- on some it did not get past the greedy
+layout it starts from within that time. Run both when the limit is short.
+
 ### What the 2D heuristic and search strategies guarantee
 
 BLF, NFP, GA, BRKGA, SA, GDRR, ALNS and separation (the optional exact MILP strategies are
