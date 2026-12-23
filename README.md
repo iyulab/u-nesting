@@ -63,24 +63,6 @@ A test dataset with **9 different polygon shapes** and **50 total pieces** on a 
   <em>Left: Original shapes | Right: Randomized input order</em>
 </p>
 
-### Algorithm Comparison
-
-Optimization results using different algorithms on the same dataset (50 pieces, 500×500 boundary, 2 strips):
-
-| Algorithm | Result | Utilization | Time |
-|-----------|--------|-------------|------|
-| **GA** (Genetic Algorithm) | <img src="assets/GA.png" alt="GA Result" width="300"> | **70.6%** | 19.5s |
-| **GDRR** (Goal-Driven Ruin & Recreate) | <img src="assets/GDRR.png" alt="GDRR Result" width="300"> | 69.4% | 30.5s |
-| **ALNS** (Adaptive Large Neighborhood Search) | <img src="assets/ALNS.png" alt="ALNS Result" width="300"> | 69.1% | 30.2s |
-| **NFP** (No-Fit Polygon Guided) | <img src="assets/NFP.png" alt="NFP Result" width="300"> | 68.5% | 5.0s |
-| **BRKGA** (Biased Random-Key GA) | <img src="assets/BRKGA.png" alt="BRKGA Result" width="300"> | 67.8% | 23.5s |
-| **SA** (Simulated Annealing) | <img src="assets/SA.png" alt="SA Result" width="300"> | 64.1% | 34.3s |
-| **BLF** (Bottom-Left Fill) | <img src="assets/BLF.png" alt="BLF Result" width="300"> | 60.0% | 338ms |
-
-> **Note**: Higher utilization = better material efficiency. Results may vary depending on piece shapes, quantities, and constraints. Run your own benchmarks to find the best algorithm for your specific use case.
->
-> These figures were captured before 0.11.0. Layouts and times differ from 0.11.0 on, which changed how placement follows the sheet's length, enforces `spacing` and `margin`, and honours `time_limit_ms`.
-
 ## Installation
 
 ### From crates.io
@@ -369,49 +351,46 @@ SolveResult {
 
 ## Performance
 
-### 2D Benchmarks (GA)
-
-| Geometries | Complexity | Time | Utilization |
-|------------|------------|------|-------------|
-| 20 | Simple | 200ms | 92% |
-| 100 | Mixed | 2s | 88% |
-| 500 | Complex | 15s | 85% |
+How dense a layout comes out depends on the pieces, the sheet and the time given, so the figures below are for
+public instances, with the conditions they were measured under.
 
 ### Strip packing on the ESICUP instances
 
 The twelve 2D irregular strip-packing instances of the ESICUP collection
 (`albano`, `dagli`, `fu`, `jakobs1`, `jakobs2`, `mao`, `marques`, `shapes0`,
-`shapes1`, `shirts`, `swim`, `trousers`), 30 s per strategy, one run each,
-`spacing` and `margin` 0. Every layout is judged by `check_layout` before it is
-measured (no violations in any run). The gap is the strip length against the
-best known density of the literature (Sparrow, arXiv:2509.13329), mean over the
-twelve:
+`shapes1`, `shirts`, `swim`, `trousers`), with `spacing` and `margin` 0. The
+figure is the mean density over the twelve -- piece area over strip height times
+used length -- of five runs each (seeds 1 to 5). [Sparrow](https://github.com/JeroenGar/sparrow)
+is an open-source solver made for this one problem, run on the same machine with
+the same time:
 
-| Strategy | Mean gap |
-|----------|----------|
-| BRKGA | 17.7 % |
-| ALNS | 18.3 % |
-| SA | 19.0 % |
-| GDRR | 19.8 % |
-| GA | 20.4 % |
-| NFP | 38.2 % |
-| BLF | 81.7 % |
+| Solver | 30 s | 120 s |
+|--------|------|-------|
+| Sparrow 0.3.0 | 81.9 % | 83.1 % |
+| `separation` | 77.8 % | 79.9 % |
+| `alns` | 76.0 % | 76.8 % |
+| `gdrr` | 74.6 % | |
+| `brkga` | 74.4 % | |
+| `sa` | 74.0 % | |
+| `ga` | 72.3 % | |
 
-A single run differs from the next by a point or two, so the order of the five
-searches is within the noise; they stop at their own iteration or generation
-budget when that comes before 30 s (`bench-runner run --clock` lets the time
-limit end them instead).
+Sparrow packs these strips more densely: by 3.2 points at 120 s against the best
+strategy here. If the shortest strip is all you need, use it. This library is for
+the cases around it: sheets and boxes in one engine, holes, margins and
+several sheets, a checker that judges any layout, and the same calls from Rust,
+JavaScript, C, .NET and Python.
+
+Conditions: December 2026, AMD Ryzen 5 3500U, Windows 11, one thread, release
+builds, runs one after another. `separation` was measured on the development
+version that adds it, the other strategies a few days earlier on the one before
+it; Sparrow is commit `6186a79`, built with the stable toolchain and without
+SIMD, which its authors recommend for speed. `ga`, `brkga` and `sa` stopped at
+their own budget after 9 to 14 s of the 30 on average. Every layout was checked
+by a separate script (pieces complete, rotations allowed, inside the strip, no
+overlap); none failed.
 
 The instances are not in this repository; `bench-runner run -d MARQUES -i marques
--s ga -t 30` (`crates/benchmark`) downloads one and runs it.
-
-### 3D Benchmarks (Extreme Point)
-
-| Geometries | Complexity | Time | Utilization |
-|------------|------------|------|-------------|
-| 50 | Uniform | 100ms | 85% |
-| 200 | Mixed | 1.5s | 78% |
-| 100 | Constrained | 3s | 72% |
+-s separation -t 30` (`crates/benchmark`) downloads one and runs it.
 
 ## Architecture
 
