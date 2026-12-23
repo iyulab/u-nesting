@@ -272,6 +272,7 @@ const CLOCK_AND_ENTROPY: &[&str] = &[
     "thread_rng",
     "rand::rng()",
     "rand::random",
+    "make_rng",
     "from_entropy",
     "from_os_rng",
     "OsRng",

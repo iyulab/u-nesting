@@ -104,6 +104,20 @@
             "test": "crates/d2/tests/seed.rs::the_same_seed_gives_the_same_layout"
           },
           {
+            "when": "strategy gdrr or alns given config.seed, with time_limit_ms 0: it ends on its own iteration budget",
+            "kind": "seeded",
+            "randomness": "seeded",
+            "clock": "none",
+            "test": "crates/d2/tests/seed.rs::ruin_and_recreate_searches_draw_from_the_seed"
+          },
+          {
+            "when": "strategy separation given config.seed, with time_limit_ms 0: it ends on its own iteration budget",
+            "kind": "seeded",
+            "randomness": "seeded",
+            "clock": "none",
+            "test": "crates/d2/tests/separation.rs::the_same_seed_and_rounds_give_the_same_layout"
+          },
+          {
             "when": "strategy blf or nfp, with a time limit (time_limit_ms above 0)",
             "kind": "time_bounded",
             "randomness": "none",
