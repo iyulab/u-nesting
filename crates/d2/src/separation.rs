@@ -289,6 +289,10 @@ impl Strip {
             || b.max.1 + tb.1 + gap <= a.min.1 + ta.1
     }
 
+    fn pair_apart(&self, (a, pa): (usize, Pose), (b, pb): (usize, Pose)) -> bool {
+        self.boxes_apart(self.oriented(a, pa), pa.t, self.oriented(b, pb), pb.t)
+    }
+
     fn collide(&self, a: &[Point], b: &[Point]) -> bool {
         polygons_intersect(a, b)
             || (self.spacing > 0.0
@@ -325,6 +329,25 @@ impl Strip {
             }
         }
         sum.sqrt() * (sa.size * sb.size).sqrt()
+    }
+}
+
+/// A position under evaluation: `cost` sums the pieces before `next`, so it is
+/// a lower bound until none are left.
+#[derive(Debug, Clone, Copy)]
+struct Candidate {
+    pose: Pose,
+    cost: f64,
+    next: usize,
+}
+
+impl Candidate {
+    fn new(pose: Pose) -> Self {
+        Self {
+            pose,
+            cost: 0.0,
+            next: 0,
+        }
     }
 }
 
@@ -433,37 +456,73 @@ impl Search<'_> {
 
     fn pairs(&self) -> Pairs {
         let n = self.poses.len();
-        let mut values = vec![0.0; n * n];
+        let mut pairs = Pairs {
+            n,
+            values: vec![0.0; n * n],
+        };
+        self.measure_pairs(&mut pairs, |_, _| true);
+        pairs
+    }
+
+    /// Measures again the pairs of pieces `of` picks, the lower index first.
+    fn measure_pairs(&self, pairs: &mut Pairs, of: impl Fn(usize, usize) -> bool) {
+        let n = pairs.n;
         for a in 0..n {
-            for b in a + 1..n {
+            for b in (a + 1..n).filter(|&b| of(a, b)) {
                 let v = self.strip.overlap(
                     (a, self.poses[a], &self.rings[a]),
                     (b, self.poses[b], &self.rings[b]),
                 );
-                values[a * n + b] = v;
-                values[b * n + a] = v;
+                pairs.values[a * n + b] = v;
+                pairs.values[b * n + a] = v;
             }
         }
-        Pairs { n, values }
     }
 
-    /// The weighted overlap the piece would have at `pose`.
-    fn cost(&mut self, piece: usize, pose: Pose) -> f64 {
-        let mut ring = std::mem::take(&mut self.scratch);
-        self.strip
-            .oriented(piece, pose)
-            .placed_at(pose.t, &mut ring);
+    /// The weighted overlap the piece would have at `pose`, or `None` as soon
+    /// as it is known to reach `limit`: the terms are never negative, so a sum
+    /// over some of the other pieces is a lower bound.
+    fn cost_below(&mut self, piece: usize, pose: Pose, limit: f64) -> Option<f64> {
+        let mut candidate = Candidate::new(pose);
+        while candidate.cost < limit {
+            if !self.extend(piece, &mut candidate) {
+                return Some(candidate.cost);
+            }
+        }
+        None
+    }
+
+    /// Adds the next term that is not 0 to the candidate's cost; `false` when
+    /// there is none left, so that the cost is the whole sum.
+    fn extend(&mut self, piece: usize, candidate: &mut Candidate) -> bool {
         let n = self.poses.len();
-        let mut cost = 0.0;
-        for other in (0..n).filter(|&c| c != piece) {
+        let pose = candidate.pose;
+        let oriented = self.strip.oriented(piece, pose);
+        let mut ring_ready = false;
+        while candidate.next < n {
+            let other = candidate.next;
+            candidate.next += 1;
+            if other == piece
+                || self
+                    .strip
+                    .pair_apart((piece, pose), (other, self.poses[other]))
+            {
+                continue;
+            }
+            if !ring_ready {
+                oriented.placed_at(pose.t, &mut self.scratch);
+                ring_ready = true;
+            }
             let overlap = self.strip.overlap(
-                (piece, pose, &ring),
+                (piece, pose, &self.scratch),
                 (other, self.poses[other], &self.rings[other]),
             );
-            cost += self.weights[piece * n + other] * overlap;
+            if overlap > 0.0 {
+                candidate.cost += self.weights[piece * n + other] * overlap;
+                return true;
+            }
         }
-        self.scratch = ring;
-        cost
+        false
     }
 
     fn draw(&mut self, lo: f64, hi: f64) -> f64 {
@@ -480,14 +539,14 @@ impl Search<'_> {
         let current = self.poses[piece];
         let shape = self.strip.shape(piece);
         let (orientations, diameter) = (shape.orientations.len(), shape.diameter);
-        let mut drawn = vec![(self.cost(piece, current), current)];
+        let mut drawn = vec![Candidate::new(current)];
         for _ in 0..SAMPLES_ANYWHERE {
             self.limits.check()?;
             let orientation = self.rng.random_range(0..orientations);
             if let Some((lo, hi)) = self.strip.bounds(piece, orientation) {
                 let t = (self.draw(lo.0, hi.0), self.draw(lo.1, hi.1));
                 let pose = Pose { orientation, t };
-                drawn.push((self.cost(piece, pose), pose));
+                drawn.push(Candidate::new(pose));
             }
         }
         if let Some((lo, hi)) = self.strip.bounds(piece, current.orientation) {
@@ -499,21 +558,30 @@ impl Search<'_> {
                     (current.t.1 + self.draw(-reach, reach)).clamp(lo.1, hi.1),
                 );
                 let pose = Pose { t, ..current };
-                drawn.push((self.cost(piece, pose), pose));
+                drawn.push(Candidate::new(pose));
             }
         }
-        drawn.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // The best come out in order without measuring the rest to the end: of
+        // the lower bounds the least is extended, and once it is a whole sum no
+        // other position can cost less. Equal costs keep the order drawn.
         let mut chosen: Vec<(f64, Pose)> = Vec::with_capacity(REFINED);
-        for &(cost, pose) in &drawn {
+        while chosen.len() < REFINED {
+            self.limits.check()?;
+            let Some(least) =
+                (0..drawn.len()).min_by(|&a, &b| drawn[a].cost.total_cmp(&drawn[b].cost))
+            else {
+                break;
+            };
+            if self.extend(piece, &mut drawn[least]) {
+                continue;
+            }
+            let Candidate { pose, cost, .. } = drawn.remove(least);
             let distinct = chosen.iter().all(|(_, c)| {
                 c.orientation != pose.orientation
                     || (c.t.0 - pose.t.0).hypot(c.t.1 - pose.t.1) > FIRST_STEP * diameter
             });
             if distinct {
                 chosen.push((cost, pose));
-                if chosen.len() == REFINED {
-                    break;
-                }
             }
         }
         let mut best = chosen[0];
@@ -551,9 +619,8 @@ impl Search<'_> {
                     continue;
                 }
                 let candidate = Pose { t, ..pose };
-                let candidate_cost = self.cost(piece, candidate);
-                if candidate_cost < cost {
-                    (cost, pose, improved) = (candidate_cost, candidate, true);
+                if let Some(less) = self.cost_below(piece, candidate, cost) {
+                    (cost, pose, improved) = (less, candidate, true);
                 }
             }
             if !improved {
@@ -564,19 +631,22 @@ impl Search<'_> {
     }
 
     /// One round: every overlapping piece is repositioned once, in a random
-    /// order.
-    fn round(&mut self, pairs: &Pairs) -> Result<(), StopReason> {
+    /// order. `pairs` holds the overlaps before it and after it.
+    fn round(&mut self, pairs: &mut Pairs) -> Result<(), StopReason> {
         let mut overlapping: Vec<usize> = (0..self.poses.len())
             .filter(|&i| pairs.row(i).iter().any(|&v| v > 0.0))
             .collect();
         overlapping.shuffle(&mut self.rng);
+        let mut moved = vec![false; self.poses.len()];
         for piece in overlapping {
             let pose = self.reposition(piece)?;
+            moved[piece] = pose != self.poses[piece];
             self.poses[piece] = pose;
             self.strip
                 .oriented(piece, pose)
                 .placed_at(pose.t, &mut self.rings[piece]);
         }
+        self.measure_pairs(pairs, |a, b| moved[a] || moved[b]);
         Ok(())
     }
 
@@ -613,12 +683,11 @@ impl Search<'_> {
                 if let Some(reason) = self.limits.spent(self.iterations, stalled) {
                     return Separated::Interrupted(reason);
                 }
-                if let Err(reason) = self.round(&pairs) {
+                if let Err(reason) = self.round(&mut pairs) {
                     return Separated::Interrupted(reason);
                 }
                 self.iterations += 1;
                 self.report(true);
-                pairs = self.pairs();
                 self.update_weights(&pairs);
                 stale += 1;
                 let total = pairs.total();
