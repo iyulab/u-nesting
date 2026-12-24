@@ -271,7 +271,11 @@ fn each_config_schema_lists_the_settings_its_dimension_accepts() {
             .filter(|(key, value)| {
                 // GA reads every setting only some strategies read but the
                 // iteration budget, which SA reads in both dimensions.
-                let reader = if key.as_str() == "max_iterations" { "sa" } else { "ga" };
+                let reader = if key.as_str() == "max_iterations" {
+                    "sa"
+                } else {
+                    "ga"
+                };
                 let mut config = json!({ "strategy": reader });
                 config[key.as_str()] = (*value).clone();
                 solves(&config)

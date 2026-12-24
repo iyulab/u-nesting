@@ -2392,8 +2392,8 @@ mod tests {
         // Test that BLF uses rotation to optimize placement
         // A 30x10 rectangle can fit better in a narrow strip when rotated 90 degrees
         let geometries = vec![Geometry2D::rectangle("R1", 30.0, 10.0)
-                .with_rotations(vec![0.0, std::f64::consts::FRAC_PI_2]) // 0 and 90 degrees
-                .with_quantity(3)];
+            .with_rotations(vec![0.0, std::f64::consts::FRAC_PI_2]) // 0 and 90 degrees
+            .with_quantity(3)];
 
         // Strip that's 35 wide: 30x10 won't fit two side-by-side at 0 deg
         // But two 10x30 (rotated 90 deg) can fit vertically in 95 height
@@ -2415,8 +2415,8 @@ mod tests {
     fn test_blf_selects_best_rotation() {
         // Verify BLF selects optimal rotation, not just the first one
         let geometries = vec![Geometry2D::rectangle("R1", 40.0, 10.0)
-                .with_rotations(vec![0.0, std::f64::consts::FRAC_PI_2]) // 0 and 90 degrees
-                .with_quantity(2)];
+            .with_rotations(vec![0.0, std::f64::consts::FRAC_PI_2]) // 0 and 90 degrees
+            .with_quantity(2)];
 
         // In a 45x50 boundary:
         // - At 0 deg: 40x10, only one fits horizontally (40 < 45), next row needed

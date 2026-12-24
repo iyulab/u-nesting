@@ -100,7 +100,11 @@ pub(crate) fn nfps_against_placed(
                     ),
                     || {
                         crate::nfp::compute_nfp_mirrored(
-                            &p.geometry, geom, relative, p.mirrored, mirror,
+                            &p.geometry,
+                            geom,
+                            relative,
+                            p.mirrored,
+                            mirror,
                         )
                         // Grown before caching: an offset commutes with the
                         // rotation and translation below.
