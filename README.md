@@ -367,23 +367,24 @@ the same time:
 | Solver | 30 s | 120 s |
 |--------|------|-------|
 | Sparrow 0.3.0 | 81.9 % | 83.1 % |
-| `separation` | 77.8 % | 79.9 % |
+| `separation` | 77.8 % | 81.3 % |
 | `alns` | 76.0 % | 76.8 % |
 | `gdrr` | 74.6 % | |
 | `brkga` | 74.4 % | |
 | `sa` | 74.0 % | |
 | `ga` | 72.3 % | |
 
-Sparrow packs these strips more densely: by 3.2 points at 120 s against the best
+Sparrow packs these strips more densely: by 1.8 points at 120 s against the best
 strategy here. If the shortest strip is all you need, use it. This library is for
 the cases around it: sheets and boxes in one engine, holes, margins and
 several sheets, a checker that judges any layout, and the same calls from Rust,
 JavaScript, C, .NET and Python.
 
 Conditions: December 2026, AMD Ryzen 5 3500U, Windows 11, one thread, release
-builds, runs one after another. `separation` was measured on the development
-version that adds it, the other strategies a few days earlier on the one before
-it; Sparrow is commit `6186a79`, built with the stable toolchain and without
+builds, runs one after another. `separation` was measured on development
+versions -- at 120 s on the current one, at 30 s on an earlier one that did
+about half as many rounds in the same time -- and the other strategies on the
+version before it; Sparrow is commit `6186a79`, built with the stable toolchain and without
 SIMD, which its authors recommend for speed. `ga`, `brkga` and `sa` stopped at
 their own budget after 9 to 14 s of the 30 on average. Every layout was checked
 by a separate script (pieces complete, rotations allowed, inside the strip, no
