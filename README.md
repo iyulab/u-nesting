@@ -201,10 +201,9 @@ u-nesting/
 
 How dense each comes out is measured under [Performance](#performance).
 
-Separation needs time: on irregular strip-packing instances run on one thread
-it gave denser layouts than ALNS on average at half a minute and gained more at
-two minutes, but not on every instance -- on some it did not get past the greedy
-layout it starts from within that time. Run both when the limit is short.
+Separation needs time: on twelve irregular strip-packing instances run on one
+thread it gave denser layouts than ALNS on every one, on average over the seeds,
+at half a minute and at two minutes. Shorter limits were not compared.
 
 A run uses one thread. With threads to spare, run several seeds at once and keep
 the densest layout: on the same instances the best of three seeds was 0.8
@@ -374,31 +373,28 @@ the same time:
 
 | Solver | 30 s | 120 s |
 |--------|------|-------|
-| Sparrow 0.3.0 | 81.9 % | 83.1 % |
-| `separation` | 77.8 % | 81.3 % |
+| Sparrow 0.3.0 | 81.8 % | 83.2 % |
+| `separation` | 80.8 % | 82.2 % |
 | `alns` | 76.0 % | 76.8 % |
 | `gdrr` | 74.6 % | |
 | `brkga` | 74.4 % | |
 | `sa` | 74.0 % | |
 | `ga` | 72.3 % | |
 
-Sparrow packs these strips more densely: by 1.8 points at 120 s against the best
-strategy here. If the shortest strip is all you need, use it. This library is for
+Sparrow packs these strips more densely: by 1.0 point at both times against the
+best strategy here. If the shortest strip is all you need, use it. This library is for
 the cases around it: sheets and boxes in one engine, holes, margins and
 several sheets, a checker that judges any layout, and the same calls from Rust,
 JavaScript, C, .NET and Python.
 
 Conditions: December 2026, AMD Ryzen 5 3500U, Windows 11, one thread, release
-builds, runs one after another. `separation` was measured on development
-versions that shortened the strip in larger steps -- at 30 s on one that also did
-about half as many rounds in the same time -- and the other strategies on the
-version before it. The present smaller steps came out 1.0 point denser at a
-minute (81.1 % against 80.1 %, nine seeds, four runs at a time) and are not in the
-table yet; Sparrow is commit `6186a79`, built with the stable toolchain and without
-SIMD, which its authors recommend for speed. `ga`, `brkga` and `sa` stopped at
-their own budget after 9 to 14 s of the 30 on average. Every layout was checked
-by a separate script (pieces complete, rotations allowed, inside the strip, no
-overlap); none failed.
+builds, runs one after another. `separation` (the development version) and
+Sparrow were measured on the same day; the other strategies some days earlier on
+the version before, when the machine ran somewhat slower. Sparrow is commit
+`6186a79`, built with the stable toolchain and without SIMD, which its authors
+recommend for speed. `ga`, `brkga` and `sa` stopped at their own budget after 9
+to 14 s of the 30 on average. Every layout was checked by a separate script
+(pieces complete, rotations allowed, inside the strip, no overlap); none failed.
 
 The instances are not in this repository; `bench-runner run -d MARQUES -i marques
 -s separation -t 30` (`crates/benchmark`) downloads one and runs it.
