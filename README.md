@@ -206,6 +206,10 @@ it gave denser layouts than ALNS on average at half a minute and gained more at
 two minutes, but not on every instance -- on some it did not get past the greedy
 layout it starts from within that time. Run both when the limit is short.
 
+A run uses one thread. With threads to spare, run several seeds at once and keep
+the densest layout: on the same instances the best of three seeds was 0.8
+percentage points denser than one at a minute (80.9 % against 80.1 %).
+
 ### What the 2D heuristic and search strategies guarantee
 
 BLF, NFP, GA, BRKGA, SA, GDRR, ALNS and separation (the optional exact MILP strategies are
