@@ -83,6 +83,7 @@ pub mod physics;
 pub mod sa_packing;
 pub mod spatial_index;
 pub mod stability;
+mod support;
 
 // Re-exports
 pub use boundary::Boundary3D;

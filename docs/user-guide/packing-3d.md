@@ -102,15 +102,17 @@ container's x, y and z.
 | `gravity` | boolean | false | No box may float: each rests on the floor or on a box below |
 | `stability` | boolean | false | Each box rests on a support under at least 70% of its base |
 
-There is one container. A packing is checked against gravity and stability once
-it is complete, and a box that breaks them is taken out and reported as unplaced.
+There is one container. Gravity and stability are conditions of where a box may
+go: every strategy puts a box only where it is supported, and a search compares
+packings that already keep them. A box left out because nothing would carry it is
+reported as `unsupported`.
 
 ## Configuration Options
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `strategy` | string | `"blf"` | `blf` (layer packing), `ep`, `ga`, `brkga` or `sa` |
-| `spacing` | number | 0 | Minimum distance between boxes, at least 0 |
+| `spacing` | number | 0 | Minimum distance between boxes, at least 0. With `gravity` or `stability` it is kept between boxes side by side; a box stands directly on the one below it |
 | `margin` | number | 0 | Offset from the container walls and floor, at least 0 |
 | `time_limit_ms` | integer | 30000 | Maximum solving time, at least 0 (0 = no limit) |
 | `target_utilization` | number | none | `ga`, `brkga`, `sa`: stop once every box is packed at this utilization or more, in [0, 1] |
@@ -165,7 +167,7 @@ The C interface and WebAssembly response:
 | `utilization` | Volume utilization (0-1) |
 | `total_requested` | Σ of every box's quantity (instance-level) |
 | `unplaced` | **Deduplicated** IDs of boxes that couldn't be placed (not per-instance) |
-| `unplaced_reasons` | Why each entry of `unplaced` is unplaced, in the same order: `exceeds_boundary` (no allowed orientation fits the container less the margin, or the box alone outweighs `max_mass`) or `no_room` (it fits; the packing was full) |
+| `unplaced_reasons` | Why each entry of `unplaced` is unplaced, in the same order: `exceeds_boundary` (no allowed orientation fits the container less the margin, or the box alone outweighs `max_mass`), `no_room` (it fits; the packing was full) or `unsupported` (the packing leaves places it fits, but in none of them would the floor or the boxes below carry it as `gravity` or `stability` asks) |
 | `unplaced_count` | Instance-level count of boxes that couldn't be placed |
 | `all_placed` | Whether every requested instance was placed |
 | `stop_reason` | Why the run stopped: `completed`, `target_reached`, `iteration_limit`, `no_improvement`, `time_limit` (the best packing found when `time_limit_ms` ran out) or `cancelled` |
@@ -329,9 +331,9 @@ support_area / base_area >= 0.7
 ```
 
 When only `gravity: true`, any support under a box is enough; a box with none
-is floating. In both cases the finished packing is analyzed, the boxes that
-fail are removed (they come back in `unplaced`), and the analysis repeats until
-every remaining box is supported.
+is floating. A box is asked this when it is placed, of the boxes already there,
+so the packing keeps the rule at every step of loading in the order of
+`placements`.
 
 ## Tips and Best Practices
 

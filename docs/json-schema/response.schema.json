@@ -70,13 +70,13 @@
     },
     "unplaced_reasons": {
       "type": "array",
-      "description": "Why each entry of 'unplaced' is unplaced, in the same order: exceeds_boundary (no allowed rotation of the piece fits the sheet's bounding box less the margin, so more sheets will not help) or no_room (it fits a sheet; the layout had no room left). Empty when nothing is unplaced and on error responses.",
+      "description": "Why each entry of 'unplaced' is unplaced, in the same order: exceeds_boundary (no allowed rotation of the piece fits the sheet's bounding box less the margin, so more sheets will not help) no_room (it fits a sheet; the layout had no room left) or, in 3D, unsupported (the packing leaves places it fits, but none where the floor or the boxes below carry it as gravity or stability asks). Empty when nothing is unplaced and on error responses.",
       "items": {
         "type": "object",
         "required": ["id", "reason"],
         "properties": {
           "id": { "type": "string" },
-          "reason": { "type": "string", "enum": ["exceeds_boundary", "no_room"] }
+          "reason": { "type": "string", "enum": ["exceeds_boundary", "no_room", "unsupported"] }
         },
         "additionalProperties": false
       }

@@ -41,17 +41,22 @@ pub enum UnplacedReason {
     ExceedsBoundary,
     /// The piece fits a sheet but the layout had no room left for it.
     NoRoom,
+    /// 3D only: the packing leaves places the box fits, but in none of them
+    /// would the floor or the boxes below carry it as the container's gravity
+    /// or stability asks. Relaxing that constraint may place it.
+    Unsupported,
 }
 
 impl UnplacedReason {
     /// Every reason, in the order of [`Self::name`]'s vocabulary.
-    pub const ALL: [Self; 2] = [Self::ExceedsBoundary, Self::NoRoom];
+    pub const ALL: [Self; 3] = [Self::ExceedsBoundary, Self::NoRoom, Self::Unsupported];
 
     /// The reason's wire name.
     pub fn name(self) -> &'static str {
         match self {
             Self::ExceedsBoundary => "exceeds_boundary",
             Self::NoRoom => "no_room",
+            Self::Unsupported => "unsupported",
         }
     }
 }

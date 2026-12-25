@@ -188,16 +188,18 @@ u-nesting/
 
 ### 2D Algorithms
 
-| Algorithm | Description | Quality | Speed |
-|-----------|-------------|---------|-------|
-| **BLF** (Bottom-Left Fill) | Greedy placement at bottom-left positions | ★★★☆☆ | ★★★★★ |
-| **NFP** (No-Fit Polygon Guided) | NFP-based collision-free placement | ★★★★☆ | ★★★☆☆ |
-| **GA** (Genetic Algorithm) | Sequence optimization with crossover/mutation | ★★★★★ | ★★☆☆☆ |
-| **BRKGA** (Biased Random-Key GA) | Random-key encoding with elite inheritance | ★★★★★ | ★★☆☆☆ |
-| **SA** (Simulated Annealing) | Temperature-based neighborhood search | ★★★★☆ | ★★★☆☆ |
-| **GDRR** (Goal-Driven Ruin and Recreate) | Removes and re-inserts parts of the layout | ★★★★☆ | ★★★☆☆ |
-| **ALNS** (Adaptive Large Neighborhood Search) | Destroy-repair with operator selection | ★★★★★ | ★★☆☆☆ |
-| **Separation** | Shortens a layout and moves the parts that then overlap apart; one rectangular sheet | ★★★★★ | ★★☆☆☆ |
+| Algorithm | Description |
+|-----------|-------------|
+| **BLF** (Bottom-Left Fill) | Greedy placement at bottom-left positions |
+| **NFP** (No-Fit Polygon Guided) | NFP-based collision-free placement |
+| **GA** (Genetic Algorithm) | Sequence optimization with crossover/mutation |
+| **BRKGA** (Biased Random-Key GA) | Random-key encoding with elite inheritance |
+| **SA** (Simulated Annealing) | Temperature-based neighborhood search |
+| **GDRR** (Goal-Driven Ruin and Recreate) | Removes and re-inserts parts of the layout |
+| **ALNS** (Adaptive Large Neighborhood Search) | Destroy-repair with operator selection |
+| **Separation** | Shortens a layout and moves the parts that then overlap apart; one rectangular sheet |
+
+How dense each comes out is measured under [Performance](#performance).
 
 Separation needs time: on irregular strip-packing instances run on one thread
 it gave denser layouts than ALNS on average at half a minute and gained more at
@@ -227,13 +229,13 @@ not covered here):
 
 ### 3D Algorithms
 
-| Algorithm | Description | Quality | Speed |
-|-----------|-------------|---------|-------|
-| **Extreme Point** (`ep`) | Placement at extreme points | ★★★☆☆ | ★★★★★ |
-| **Layer Packing** (`blf`) | Layer-based bottom-up placement | ★★★☆☆ | ★★★★☆ |
-| **Genetic Algorithm** (`ga`) | Sequence and orientation optimization | ★★★★★ | ★★☆☆☆ |
-| **BRKGA** (`brkga`) | Random-key encoding with elite inheritance | ★★★★★ | ★★☆☆☆ |
-| **Simulated Annealing** (`sa`) | Temperature-based neighborhood search | ★★★★☆ | ★★★☆☆ |
+| Algorithm | Description |
+|-----------|-------------|
+| **Extreme Point** (`ep`) | Placement at extreme points |
+| **Layer Packing** (`blf`) | Layer-based bottom-up placement |
+| **Genetic Algorithm** (`ga`) | Sequence and orientation optimization |
+| **BRKGA** (`brkga`) | Random-key encoding with elite inheritance |
+| **Simulated Annealing** (`sa`) | Temperature-based neighborhood search |
 
 ## Configuration
 
@@ -317,7 +319,8 @@ let item = Geometry3D::new("crate", 30.0, 20.0, 15.0)
 ```
 
 Gravity and stability are properties of the container (`boundary`), not of the
-configuration. Every key a request takes is in the
+configuration. With either, boxes rest on each other: `spacing` is then kept
+between boxes side by side, not between a box and the one it stands on. Every key a request takes is in the
 [JSON schemas](docs/json-schema/README.md); a key the engine does not read is
 refused (`malformed_input`), not ignored.
 

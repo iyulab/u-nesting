@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use crate::boundary::Boundary3D;
 use crate::geometry::Geometry3D;
 use crate::stability::{PlacedBox, StabilityAnalyzer, StabilityConstraint};
+use crate::support::{required_base, vertical_spacing};
 use u_nesting_core::geom::nalgebra_types::{NaPoint3 as Point3, NaVector3 as Vector3};
 use u_nesting_core::geometry::Geometry;
 use u_nesting_core::Placement;
@@ -248,7 +249,9 @@ pub fn check_3d(
 /// The spacing and margin a packing keeps.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PackingRules {
-    /// Least distance between two boxes.
+    /// Least distance between two boxes. Where the container asks for gravity
+    /// or stability, boxes rest on each other: the distance is then kept only
+    /// between boxes side by side, and a box may touch the one below it.
     pub spacing: f64,
     /// Least distance between a box and the container's walls; the floor is
     /// at this height.
@@ -360,6 +363,9 @@ pub fn check_packing(
                 });
                 continue;
             }
+            if gap[2] >= -tolerance && vertical_spacing(boundary, rules.spacing) == 0.0 {
+                continue;
+            }
             let distance = gap.iter().map(|g| g.max(0.0).powi(2)).sum::<f64>().sqrt();
             if distance < rules.spacing - tolerance {
                 out.push(PackingViolation::TooClose {
@@ -378,8 +384,7 @@ pub fn check_packing(
         }
     }
 
-    if boundary.has_gravity() || boundary.has_stability() {
-        let ratio = if boundary.has_stability() { 0.7 } else { 1e-6 };
+    if let Some(ratio) = required_base(boundary) {
         let analyzer = StabilityAnalyzer::new(StabilityConstraint::partial_base(ratio))
             .expect("the support ratios used here, 0.7 and 1e-6, are in range");
         let placed: Vec<(usize, PlacedBox)> = placements
@@ -541,6 +546,25 @@ mod tests {
                 PackingViolation::WronglyUnplaced { id: "flat".into() },
             ]
         );
+    }
+
+    /// Where boxes must rest on each other the spacing is kept side by side
+    /// only; elsewhere it is kept on every side.
+    #[test]
+    fn spacing_is_lateral_where_boxes_rest_on_each_other() {
+        let g = [cube("c", 10.0, 2)];
+        let free = Boundary3D::new(30.0, 20.0, 30.0);
+        let resting = Boundary3D::new(30.0, 20.0, 30.0).with_gravity(true);
+        let stacked = [at("c", 0, 0.0, 0.0, 0.0), at("c", 1, 0.0, 0.0, 10.0)];
+        let beside = [at("c", 0, 0.0, 0.0, 0.0), at("c", 1, 10.5, 0.0, 0.0)];
+        let too_close = |b: &Boundary3D, p: &[Placement<f64>]| {
+            check_packing(&g, b, &rules(1.0, 0.0), p, &[])
+                .iter()
+                .any(|v| matches!(v, PackingViolation::TooClose { .. }))
+        };
+        assert!(too_close(&free, &stacked));
+        assert!(!too_close(&resting, &stacked));
+        assert!(too_close(&resting, &beside));
     }
 
     /// Every strategy's own packing keeps every rule -- turned boxes, mass,

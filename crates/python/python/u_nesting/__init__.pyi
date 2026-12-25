@@ -71,9 +71,10 @@ class Placement3D(TypedDict):
 
 class UnplacedReason(TypedDict):
     """Why one geometry is unplaced: ``exceeds_boundary`` (no allowed rotation fits the
-    sheet -- more sheets will not help) or ``no_room`` (it fits; the layout was full)."""
+    sheet -- more sheets will not help), ``no_room`` (it fits; the layout was full) or, in 3D,
+    ``unsupported`` (there is room, but nothing that carries it as gravity or stability asks)."""
     id: str
-    reason: Literal["exceeds_boundary", "no_room"]
+    reason: Literal["exceeds_boundary", "no_room", "unsupported"]
 
 class SolveResult(TypedDict):
     """The 2D solve result, as the C ABI and WebAssembly bindings answer it.

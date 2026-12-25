@@ -108,7 +108,7 @@
         },
         "spacing": {
           "type": "number",
-          "description": "Minimum spacing between boxes",
+          "description": "Minimum spacing between boxes; with gravity or stability, between boxes side by side (a box stands directly on the one below it)",
           "minimum": 0,
           "default": 0
         },

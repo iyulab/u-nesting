@@ -350,7 +350,9 @@ pub struct Boundary3DRequest {
 #[cfg_attr(feature = "tsify", tsify(missing_as_null))]
 #[serde(deny_unknown_fields)]
 pub struct ConfigRequest {
-    /// Spacing between geometries.
+    /// Spacing between geometries. In a 3D container with `gravity` or
+    /// `stability` it is kept between boxes side by side; a box rests on the
+    /// one below it without a gap.
     #[cfg_attr(feature = "tsify", tsify(optional))]
     pub spacing: Option<f64>,
 
@@ -581,9 +583,13 @@ pub struct UnplacedReasonResponse {
     #[serde(rename = "id")]
     pub geometry_id: String,
 
-    /// `exceeds_boundary` or `no_room`. In 3D `exceeds_boundary` also covers a
-    /// piece heavier than the container's maximum mass.
-    #[cfg_attr(feature = "tsify", tsify(type = "\"exceeds_boundary\" | \"no_room\""))]
+    /// `exceeds_boundary`, `no_room` or, in 3D, `unsupported`. In 3D
+    /// `exceeds_boundary` also covers a piece heavier than the container's
+    /// maximum mass.
+    #[cfg_attr(
+        feature = "tsify",
+        tsify(type = "\"exceeds_boundary\" | \"no_room\" | \"unsupported\"")
+    )]
     #[cfg_attr(test, schemars(schema_with = "card_schema::unplaced_reason"))]
     pub reason: String,
 }
@@ -875,8 +881,10 @@ pub struct Pack3DResponse {
     /// Why each of `unplaced` is unplaced, in the same order:
     /// `exceeds_boundary` (no allowed orientation fits the container's
     /// dimensions less the margin, or the piece alone is heavier than the
-    /// container's maximum mass -- more containers will not help) or `no_room`
-    /// (it fits; the packing had no room left). Empty when nothing is
+    /// container's maximum mass -- more containers will not help), `no_room`
+    /// (it fits; the packing had no room left) or `unsupported` (the packing
+    /// leaves places it fits, but none where the floor or the boxes below
+    /// carry it as `gravity` or `stability` asks). Empty when nothing is
     /// unplaced and on error responses.
     #[serde(default)]
     pub unplaced_reasons: Vec<UnplacedReasonResponse>,

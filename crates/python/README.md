@@ -196,9 +196,11 @@ Solve a 2D nesting problem.
 - `unplaced` (list): **Deduplicated** IDs of items that couldn't be placed (not
   per-instance, so `len(unplaced)` under-reports the failed-instance count)
 - `unplaced_reasons` (list): Why each entry of `unplaced` is unplaced, in the same
-  order: `{"id": ..., "reason": "exceeds_boundary" | "no_room"}` --
+  order: `{"id": ..., "reason": "exceeds_boundary" | "no_room" | "unsupported"}` --
   `exceeds_boundary`: no allowed rotation of the part fits the sheet less the margin,
-  so more sheets will not help; `no_room`: it fits, the layout was full
+  so more sheets will not help; `no_room`: it fits, the layout was full;
+  `unsupported` (3D): there is room, but nothing that would carry it as `gravity` or
+  `stability` asks
 - `unplaced_count` (int): Instance-level count of unplaced instances
 - `all_placed` (bool): Whether every requested instance was placed -- prefer it
   to `success`, which only says the solve was not refused

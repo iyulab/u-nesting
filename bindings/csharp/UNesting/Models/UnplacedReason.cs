@@ -13,4 +13,9 @@ public enum UnplacedReason
     [JsonStringEnumMemberName("exceeds_boundary")] ExceedsBoundary,
     /// <summary>The part fits a sheet, but the layout had no room left for it.</summary>
     [JsonStringEnumMemberName("no_room")] NoRoom,
+    /// <summary>
+    /// 3D only: the packing leaves places the box fits, but in none of them would the floor or
+    /// the boxes below carry it as the container's gravity or stability asks.
+    /// </summary>
+    [JsonStringEnumMemberName("unsupported")] Unsupported,
 }

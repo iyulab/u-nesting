@@ -25,8 +25,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   generation or iteration budget large enough not to end the run first. `SaConfig::stagnation_limit` is the same
   setting in the Rust API (`None` by default).
 
+- `unsupported`, a third reason in `unplaced_reasons` of a 3D packing (Rust `UnplacedReason::Unsupported`, .NET
+  `UnplacedReason.Unsupported`): the packing leaves places the box fits, but none where the floor or the boxes below
+  would carry it as `gravity` or `stability` asks. It was reported as `no_room`.
+
 ### Changed
 
+- **Breaking**: in a container with `gravity` or `stability`, `spacing` is the distance between boxes side by side; a
+  box stands directly on the one below it. The checker judges such a packing the same way. Without them nothing
+  changes: the spacing is kept on every side.
+- 3D packing asks for support where it places a box, not of the finished packing. Every strategy puts a box only
+  where it is carried, and a search compares packings that already keep the rule; boxes used to be removed from a
+  finished packing, and their room stayed empty. On 8 random sets of 48 boxes with `stability` and no spacing, `blf`
+  packed 230 boxes of 384 instead of 94, `ep` 211 instead of 164 and `sa` 288 instead of 167 (1 s limit).
+- **Breaking** (Rust): `UnplacedReason` has the variant `Unsupported`, which an exhaustive `match` must handle.
 - The minimum supported Rust version is 1.90 (it was 1.89): `rstar` 0.14 requires it.
 - Requires `rstar` 0.14, u-geometry 0.8 and u-metaheur 0.21.
 - The strategies that place by no-fit polygons (`nfp`, `ga`, `brkga`, `sa`, `gdrr`, `alns`) take the length of an

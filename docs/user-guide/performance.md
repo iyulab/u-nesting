@@ -65,11 +65,14 @@ toward the elite parent (0.7) are fixed; a request cannot change them.
 
 ### Simulated Annealing, GDRR and ALNS
 
-These run with a fixed schedule; a request sets only their `time_limit_ms` and
-`seed`. In 2D, SA runs from temperature 50 to 1 with a cooling rate of 0.9, 20
-moves per temperature and at most 500 iterations; GDRR and ALNS run at most
-1000 iterations each. In 3D, SA runs from 100 to 0.1 with a cooling rate of
-0.95, 50 moves per temperature and at most 10000 iterations.
+These run with a fixed schedule; a request sets `max_iterations`,
+`time_limit_ms`, `seed` and, for SA, `target_utilization` and `stagnation_limit`.
+In 2D, SA runs from the typical worsening of a move, measured at the start, down
+to 0.03 of it with a cooling rate of 0.92, 20 moves per temperature and at most
+500 iterations; GDRR and ALNS run at most 1000 iterations each. In 3D, SA runs
+from 0.5 to 0.01 with a cooling rate of 0.98, 50 moves per temperature and at
+most 10000 iterations. The iteration counts are the defaults of
+`max_iterations`.
 
 The Rust API runs each search with a configuration of the caller's own --
 `u_nesting_d2::sa_nesting::run_sa_nesting` with an `SaConfig`, and the
@@ -85,10 +88,11 @@ here as well.
 
 ### Time budget of a 2D search
 
-A 2D search runs for the whole of `time_limit_ms` (a multi-sheet solve shares
-the limit among its sheets); with `time_limit_ms` 0 it runs until its own budget
-— `max_generations` for GA and BRKGA, `max_iterations` for SA, GDRR, ALNS and separation —
-which can take minutes on a large request. It first runs the greedy
+A 2D search stops at `time_limit_ms` (a multi-sheet solve shares the limit among
+its sheets) or, when that comes first, at its own budget — `max_generations` for
+GA and BRKGA, `max_iterations` for SA, GDRR, ALNS and separation — or for want
+of improvement (`stagnation_limit`). With `time_limit_ms` 0 only the last two end
+it, which can take minutes on a large request. It first runs the greedy
 NFP placement inside that budget, then searches from it, and never returns a
 layout worse than bottom-left fill.
 

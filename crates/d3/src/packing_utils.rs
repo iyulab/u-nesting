@@ -12,6 +12,7 @@
 
 use crate::boundary::Boundary3D;
 use crate::geometry::Geometry3D;
+use crate::support::{is_supported, required_base, rest_height, Extent};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use u_nesting_core::geometry::{Boundary, Geometry};
@@ -125,6 +126,10 @@ struct LayerSpot {
 /// layer fill ([`layer_fill_in_order`]) and the search decoders
 /// ([`layer_place_items`]) share, so a layout the fill produced is the layout
 /// its genes decode to.
+///
+/// Where the container asks for support (gravity, stability) a layer is not a
+/// plane: each box is lowered at its place in the row until it rests, and a
+/// place that would not carry it is passed over.
 pub struct LayerFill<'a> {
     boundary: &'a Boundary3D,
     margin: f64,
@@ -134,6 +139,13 @@ pub struct LayerFill<'a> {
     placements: Vec<Placement<f64>>,
     volume: f64,
     mass: f64,
+    /// The share of its base a box must have under it, where one is asked.
+    base: Option<f64>,
+    /// The boxes placed, kept only when `base` is asked.
+    boxes: Vec<Extent>,
+    /// Sizes found to have no carried place since the last box was placed:
+    /// asking again scans every row for the same answer.
+    refused: Vec<[f64; 3]>,
 }
 
 impl<'a> LayerFill<'a> {
@@ -159,11 +171,24 @@ impl<'a> LayerFill<'a> {
             placements: Vec::new(),
             volume: 0.0,
             mass: 0.0,
+            base: required_base(boundary),
+            boxes: Vec::new(),
+            refused: Vec::new(),
         }
     }
 
     /// Where a box of `dims` would go next, if anywhere.
-    fn spot(&self, dims: [f64; 3]) -> Option<LayerSpot> {
+    fn spot(&mut self, dims: [f64; 3]) -> Option<LayerSpot> {
+        if let Some(base) = self.base {
+            if self.refused.contains(&dims) {
+                return None;
+            }
+            let spot = self.resting_spot(dims, base);
+            if spot.is_none() {
+                self.refused.push(dims);
+            }
+            return spot;
+        }
         let [w, d, h] = dims;
         let mut c = self.cursor;
         if c.x + w > self.max[0] {
@@ -197,6 +222,86 @@ impl<'a> LayerFill<'a> {
         })
     }
 
+    /// [`Self::spot`] where `base` of a box's bottom must be carried: the
+    /// first place that carries it in the rest of the row, then in a new row,
+    /// then in the rows of a new layer.
+    fn resting_spot(&self, dims: [f64; 3], base: f64) -> Option<LayerSpot> {
+        let c = self.cursor;
+        let front = self.margin;
+        if let Some(spot) = self
+            .resting_in_row(dims, base, c.x, c.y, c.row_depth)
+            .or_else(|| {
+                self.resting_in_row(dims, base, front, c.y + c.row_depth + self.spacing, 0.0)
+            })
+        {
+            return Some(spot);
+        }
+        // Rows of a new layer: at the wall, then along the edges of the boxes.
+        let mut rows = vec![front];
+        for (min, max) in &self.boxes {
+            rows.push(min[1]);
+            rows.push(max[1] + self.spacing);
+        }
+        rows.sort_by(f64::total_cmp);
+        rows.dedup();
+        rows.into_iter()
+            .find_map(|y| self.resting_in_row(dims, base, front, y, 0.0))
+    }
+
+    /// The first place at `from` or right of it, in the row at `y`, where a
+    /// box of `dims` lowered from above rests on `base` of its bottom or more.
+    fn resting_in_row(
+        &self,
+        dims: [f64; 3],
+        base: f64,
+        from: f64,
+        y: f64,
+        row_depth: f64,
+    ) -> Option<LayerSpot> {
+        let [w, d, h] = dims;
+        if y + d > self.max[1] {
+            return None;
+        }
+        // Only the boxes this row passes over can carry the box or hold it off.
+        let below: Vec<Extent> = self
+            .boxes
+            .iter()
+            .filter(|(min, max)| min[1] < y + d + self.spacing && y < max[1] + self.spacing)
+            .copied()
+            .collect();
+        // What carries a box changes only at the edges of the boxes below.
+        let mut places = vec![from];
+        for (min, max) in &below {
+            places.extend(
+                [min[0], max[0] + self.spacing]
+                    .into_iter()
+                    .filter(|&x| x > from),
+            );
+        }
+        places.sort_by(f64::total_cmp);
+        places.dedup();
+        places
+            .into_iter()
+            .take_while(|x| x + w <= self.max[0])
+            .find_map(|x| {
+                let z = rest_height(self.margin, [x, y], [w, d], self.spacing, &below);
+                let carried = z + h <= self.max[2]
+                    && is_supported(base, self.margin, [x, y, z], dims, below.iter().copied());
+                carried.then_some(LayerSpot {
+                    x,
+                    y,
+                    z,
+                    next: LayerCursor {
+                        x: x + w + self.spacing,
+                        y,
+                        z,
+                        row_depth: row_depth.max(d),
+                        layer_height: 0.0,
+                    },
+                })
+            })
+    }
+
     /// Whether `geom` would still keep the load within the container's mass.
     fn mass_allows(&self, geom: &Geometry3D) -> bool {
         match (self.boundary.max_mass(), geom.mass()) {
@@ -222,6 +327,14 @@ impl<'a> LayerFill<'a> {
             .with_rotation_index(orientation),
         );
         self.cursor = spot.next;
+        if self.base.is_some() {
+            self.refused.clear();
+            let dims = geom.dimensions_for_orientation(orientation);
+            self.boxes.push((
+                [spot.x, spot.y, spot.z],
+                [spot.x + dims.x, spot.y + dims.y, spot.z + dims.z],
+            ));
+        }
         self.volume += geom.measure();
         self.mass += geom.mass().unwrap_or(0.0);
     }

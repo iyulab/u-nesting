@@ -8,18 +8,22 @@ refused, not ignored. What a request cannot set is fixed, and named here.
 
 ## Overview
 
-| Strategy | 2D | 3D | Speed | Quality | Best For |
-|----------|:--:|:--:|:-----:|:-------:|----------|
-| `blf` | ✓ | ✓ | ★★★★★ | ★★☆☆☆ | Quick estimates, simple shapes |
-| `nfp` | ✓ | - | ★★★☆☆ | ★★★★☆ | Complex polygons, high quality |
-| `ep` | - | ✓ | ★★★★☆ | ★★★★☆ | 3D packing, good default |
-| `ga` | ✓ | ✓ | ★★☆☆☆ | ★★★★☆ | Optimization, diverse solutions |
-| `brkga` | ✓ | ✓ | ★★☆☆☆ | ★★★★★ | Best quality, production use |
-| `sa` | ✓ | ✓ | ★★☆☆☆ | ★★★★☆ | Global optimization |
-| `gdrr` | ✓ | - | ★★★☆☆ | ★★★★☆ | Hybrid, balanced |
-| `alns` | ✓ | - | ★★☆☆☆ | ★★★★★ | Large instances |
-| `separation` | ✓ | - | ★★☆☆☆ | ★★★★★ | Irregular shapes on one strip |
-| `milpexact` | ✓ | - | ★☆☆☆☆ | ★★★★★ | Optimal solutions (small instances; `milp` builds) |
+| Strategy | 2D | 3D | Best For |
+|----------|:--:|:--:|----------|
+| `blf` | ✓ | ✓ | Quick estimates, simple shapes |
+| `nfp` | ✓ | - | Complex polygons, high quality |
+| `ep` | - | ✓ | 3D packing, good default |
+| `ga` | ✓ | ✓ | Optimization, diverse solutions |
+| `brkga` | ✓ | ✓ | Best quality, production use |
+| `sa` | ✓ | ✓ | Global optimization |
+| `gdrr` | ✓ | - | Hybrid, balanced |
+| `alns` | ✓ | - | Large instances |
+| `separation` | ✓ | - | Irregular shapes on one strip |
+| `milpexact` | ✓ | - | Optimal solutions (small instances; `milp` builds) |
+
+The densities each 2D strategy reached on public instances, with the time given,
+are in the [README](../../README.md#performance). `blf`, `nfp` and `ep` are
+single passes; the others search until their budget or the time limit.
 
 ## Heuristic Algorithms
 
@@ -209,10 +213,11 @@ Single-solution metaheuristic inspired by metal annealing process.
 4. Reduce temperature over time
 5. Return best solution found
 
-**Parameters**: `time_limit_ms` and `seed`. The schedule is fixed: in 2D from
-temperature 50 to 1, cooling rate 0.9, 20 moves per temperature, at most 500
-iterations; in 3D from 100 to 0.1, cooling rate 0.95, 50 moves per temperature,
-at most 10000 iterations.
+**Parameters**: `max_iterations` (500 in 2D, 10000 in 3D, unless set),
+`stagnation_limit`, `target_utilization`, `time_limit_ms` and `seed`. The
+cooling schedule is fixed: in 2D from the typical worsening of a move, measured
+at the start, down to 0.03 of it, cooling rate 0.92, 20 moves per temperature; in
+3D from 0.5 to 0.01, cooling rate 0.98, 50 moves per temperature.
 
 **Pros**:
 - Good at escaping local optima
@@ -248,8 +253,8 @@ Hybrid algorithm that iteratively destroys and rebuilds parts of the solution.
    solution a fixed number of iterations ago)
 5. Repeat
 
-**Parameters**: `time_limit_ms` and `seed` (2D only). It runs at most 1000
-iterations, ruining 10-30% of the layout each time.
+**Parameters**: `max_iterations` (1000 unless set), `time_limit_ms` and `seed`
+(2D only). It ruins 10-30% of the layout each time.
 
 **Pros**:
 - Good balance of exploration/exploitation
@@ -291,9 +296,9 @@ Advanced metaheuristic with multiple destroy/repair operators selected adaptivel
 5. Accept/reject based on simulated annealing criterion
 6. Update operator weights based on success
 
-**Parameters**: `time_limit_ms` and `seed` (2D only). It runs at most 1000
-iterations, updating the operator weights every 50 with a reaction factor of
-0.15.
+**Parameters**: `max_iterations` (1000 unless set), `time_limit_ms` and `seed`
+(2D only). It updates the operator weights every 50 iterations with a reaction
+factor of 0.15.
 
 **Pros**:
 - State-of-the-art for large instances

@@ -2,13 +2,14 @@
 
 use crate::boundary::Boundary3D;
 use crate::brkga_packing::run_brkga_packing;
-use crate::extreme_point::run_ep_packing;
+use crate::extreme_point::{run_ep_packing, ExtremePointSet, PlacedBox as ExtremePointBox};
 use crate::ga_packing::run_ga_packing;
 use crate::geometry::Geometry3D;
 use crate::packing_utils::{build_unplaced_list, layer_fill_in_order, packing_fitness};
 use crate::physics::{PhysicsConfig, PhysicsSimulator};
 use crate::sa_packing::run_sa_packing;
 use crate::stability::{PlacedBox, StabilityAnalyzer, StabilityConstraint, StabilityReport};
+use crate::support::required_base;
 use u_nesting_core::brkga::BrkgaConfig;
 use u_nesting_core::ga::GaConfig;
 use u_nesting_core::geom::nalgebra_types::{NaPoint3 as Point3, NaVector3 as Vector3};
@@ -215,70 +216,6 @@ impl Packer3D {
         simulator.validate_stability(&placed_boxes, container, 0.0)
     }
 
-    /// Enforces the boundary's gravity/stability constraints on a finished packing.
-    ///
-    /// Strategies optimise for volume, not support, so a result may contain boxes that
-    /// float or rest on too little base. When the boundary requests gravity and/or
-    /// stability, this removes the offending boxes (moving them to `unplaced`) so the
-    /// returned packing actually satisfies the constraint the caller asked for — rather
-    /// than the flags being silently ignored.
-    ///
-    /// Removal iterates: dropping a box can leave the boxes it supported unsupported, so
-    /// the result is re-validated until every remaining box is stable.
-    fn enforce_support(
-        &self,
-        result: &mut SolveResult<f64>,
-        geometries: &[Geometry3D],
-        boundary: &Boundary3D,
-    ) {
-        // Stability is the stronger requirement (a real base-support ratio); plain
-        // gravity only forbids floating, i.e. demands any positive contact below.
-        let constraint = if boundary.has_stability() {
-            StabilityConstraint::partial_base(0.7)
-        } else {
-            StabilityConstraint::partial_base(1e-6)
-        };
-
-        // The pack rests boxes on z = margin (the inset floor), so the support analysis
-        // must use that as the floor — checking against z = 0 would read every bottom
-        // box as floating and drop the whole pack when margin > 0.
-        let floor_z = self.config.margin;
-        let analyzer = StabilityAnalyzer::new(constraint)
-            .expect("the support ratios used here, 0.7 and 1e-6, are in range");
-        while !result.placements.is_empty() {
-            let placed_boxes = self.placements_to_boxes(result, geometries);
-            let report = analyzer.analyze(&placed_boxes, floor_z);
-            if report.is_all_stable() {
-                break;
-            }
-            let drop: std::collections::HashSet<(String, usize)> = report
-                .unstable_boxes()
-                .iter()
-                .map(|r| (r.id.clone(), r.instance))
-                .collect();
-            result
-                .placements
-                .retain(|p| !drop.contains(&(p.geometry_id.clone(), p.instance)));
-            for (id, _) in drop {
-                result.unplaced.push(id);
-            }
-        }
-
-        result.deduplicate_unplaced();
-        // Placed volume shrank, so the reported utilization must follow.
-        let boxes = self.placements_to_boxes(result, geometries);
-        let placed_volume: f64 = boxes
-            .iter()
-            .map(|b| b.dimensions.x * b.dimensions.y * b.dimensions.z)
-            .sum();
-        let container_volume = boundary.measure();
-        result.utilization = if container_volume > 0.0 {
-            placed_volume / container_volume
-        } else {
-            0.0
-        };
-    }
-
     /// Converts placements to PlacedBox format for stability analysis.
     fn placements_to_boxes(
         &self,
@@ -380,7 +317,7 @@ impl Packer3D {
     }
 
     /// The solve both [`Solver`] entry points run: the same checks, strategy
-    /// run and support pass, with `progress` told of the run.
+    /// run and accounting, with `progress` told of the run.
     fn solve_reporting(
         &self,
         geometries: &[Geometry3D],
@@ -401,10 +338,6 @@ impl Packer3D {
         // at the top-level entry point where `geometries` is the full request.
         result.total_requested = geometries.iter().map(|g| g.quantity()).sum();
 
-        // Honor gravity/stability constraints, if requested, on the finished packing.
-        if boundary.has_gravity() || boundary.has_stability() {
-            self.enforce_support(&mut result, geometries, boundary);
-        }
         self.classify_unplaced(&mut result, geometries, boundary);
         // The solve's time, not its search's: a search starts after its
         // greedy start, and the limit covers all of it.
@@ -415,8 +348,9 @@ impl Packer3D {
     /// Records why each unplaced geometry is unplaced: `ExceedsBoundary` when
     /// it can never be packed into this container -- no allowed orientation
     /// fits the container's dimensions less the margin on every side, or it
-    /// alone is heavier than the container's maximum mass -- `NoRoom`
-    /// otherwise.
+    /// alone is heavier than the container's maximum mass; `Unsupported` when
+    /// the packing leaves places it fits but none that carries it as gravity or
+    /// stability asks; `NoRoom` otherwise.
     fn classify_unplaced(
         &self,
         result: &mut SolveResult<f64>,
@@ -425,6 +359,8 @@ impl Packer3D {
     ) {
         let margin = self.config.margin;
         let room = boundary.dimensions().map(|d| d - 2.0 * margin);
+        let left = self.places_left(result, geometries, boundary);
+        let packed_mass: f64 = left.as_ref().map_or(0.0, ExtremePointSet::total_mass);
         result.classify_unplaced(|id| {
             let Some(geometry) = geometries.iter().find(|g| g.id() == id) else {
                 return UnplacedReason::NoRoom;
@@ -437,12 +373,60 @@ impl Packer3D {
                 let d = geometry.dimensions_for_orientation(o);
                 (0..3).all(|axis| d[axis] <= room[axis] + 1e-9 * room[axis].abs().max(1.0))
             });
-            if fits && !too_heavy {
-                UnplacedReason::NoRoom
-            } else {
-                UnplacedReason::ExceedsBoundary
+            if !fits || too_heavy {
+                return UnplacedReason::ExceedsBoundary;
+            }
+            let load_allows = match (geometry.mass(), boundary.max_mass()) {
+                (Some(m), Some(max)) => packed_mass + m <= max,
+                _ => true,
+            };
+            match &left {
+                Some(left) if load_allows && left.only_unsupported(geometry) => {
+                    UnplacedReason::Unsupported
+                }
+                _ => UnplacedReason::NoRoom,
             }
         });
+    }
+
+    /// The places the packing leaves for what it left out; `None` when it left
+    /// nothing out or boxes may float.
+    fn places_left(
+        &self,
+        result: &SolveResult<f64>,
+        geometries: &[Geometry3D],
+        boundary: &Boundary3D,
+    ) -> Option<ExtremePointSet> {
+        if result.unplaced.is_empty() || required_base(boundary).is_none() {
+            return None;
+        }
+        // The least extent any of them has on any axis.
+        let least = geometries
+            .iter()
+            .filter(|g| result.unplaced.contains(g.id()))
+            .map(|g| {
+                let d = g.dimensions_for_orientation(0);
+                d.x.min(d.y).min(d.z)
+            })
+            .fold(f64::INFINITY, f64::min);
+        let boxes = self
+            .placements_to_boxes(result, geometries)
+            .into_iter()
+            .map(|b| ExtremePointBox {
+                id: b.id,
+                instance: b.instance,
+                position: b.position.coords,
+                dimensions: b.dimensions,
+                mass: b.mass,
+            })
+            .collect();
+        Some(ExtremePointSet::of_packing(
+            boundary,
+            self.config.margin,
+            self.config.spacing,
+            boxes,
+            Vector3::new(least, least, least),
+        ))
     }
 
     /// Whether a constructive fill must stop before its next box, and why:
@@ -472,9 +456,7 @@ impl Packer3D {
 
     /// Returns the search's packing unless a simple fill -- the layer fill it
     /// started from, or the extreme-point fill -- packs better: more boxes,
-    /// then a higher utilization. Packings are compared as the caller gets
-    /// them, after gravity and stability have dropped the boxes they do not
-    /// allow, since a search scores its packings before that.
+    /// then a higher utilization.
     ///
     /// A search can stop, on a small population, generation or time budget,
     /// at a packing worse than the one pass of a simple fill; flooring it here
@@ -486,20 +468,13 @@ impl Packer3D {
         boundary: &Boundary3D,
         layer_fill: SolveResult<f64>,
     ) -> SolveResult<f64> {
-        let supported = |mut r: SolveResult<f64>| {
-            if boundary.has_gravity() || boundary.has_stability() {
-                self.enforce_support(&mut r, geometries, boundary);
-            }
-            r
-        };
         let fills = [
             Some(layer_fill),
             self.extreme_point(geometries, boundary, None).ok(),
         ]
         .into_iter()
-        .flatten()
-        .map(supported);
-        supported(search).floored_at(fills, |a, b| {
+        .flatten();
+        search.floored_at(fills, |a, b| {
             let (pa, pb) = (a.placements.len(), b.placements.len());
             pa > pb || (pa == pb && a.utilization > b.utilization + 1e-9)
         })
@@ -1122,55 +1097,6 @@ mod tests {
         );
     }
 
-    /// Builds a result whose second box floats above the floor with nothing beneath it.
-    fn floating_pair() -> (Vec<Geometry3D>, SolveResult<f64>) {
-        let geometries = vec![
-            Geometry3D::new("a", 20.0, 20.0, 20.0),
-            Geometry3D::new("b", 20.0, 20.0, 20.0),
-        ];
-        let mut result = SolveResult::new();
-        result.placements.push(
-            Placement::new_3d("a".to_string(), 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-                .with_rotation_index(0),
-        );
-        // "b" hovers at z=50 — no floor contact, no box below.
-        result.placements.push(
-            Placement::new_3d("b".to_string(), 0, 0.0, 0.0, 50.0, 0.0, 0.0, 0.0)
-                .with_rotation_index(0),
-        );
-        (geometries, result)
-    }
-
-    #[test]
-    fn test_gravity_removes_floating_box() {
-        let (geometries, mut result) = floating_pair();
-        let boundary = Boundary3D::new(100.0, 100.0, 100.0).with_gravity(true);
-        let packer = Packer3D::default_config();
-
-        packer.enforce_support(&mut result, &geometries, &boundary);
-
-        let ids: Vec<&str> = result
-            .placements
-            .iter()
-            .map(|p| p.geometry_id.as_str())
-            .collect();
-        assert_eq!(ids, vec!["a"], "floating box must be dropped under gravity");
-        assert!(result.unplaced.iter().any(|id| id == "b"));
-    }
-
-    #[test]
-    fn test_no_constraint_keeps_floating_box() {
-        // Without gravity/stability the solver never calls enforce_support, so a result
-        // with a floating box is returned untouched. Verify enforce_support is the only
-        // thing that would remove it — i.e. solve() leaves such input alone.
-        let (geometries, result) = floating_pair();
-        let boundary = Boundary3D::new(100.0, 100.0, 100.0);
-        assert!(!boundary.has_gravity() && !boundary.has_stability());
-        // The pair was hand-built (not via solve); just assert the boundary flags gate it.
-        assert_eq!(result.placements.len(), 2);
-        let _ = geometries;
-    }
-
     #[test]
     fn test_gravity_keeps_floor_boxes_with_margin() {
         // With a wall margin the pack starts boxes at z = margin, which the support
@@ -1193,54 +1119,6 @@ mod tests {
         assert!(
             !result.placements.is_empty(),
             "margin>0 + gravity must not drop floor-resting boxes"
-        );
-    }
-
-    #[test]
-    fn test_stability_drops_undersupported_box() {
-        // "b" rests on "a" but overlaps only a thin sliver of its top face (well under
-        // the 70% base-support threshold). Gravity alone keeps it (it does touch below);
-        // stability drops it.
-        let geometries = vec![
-            Geometry3D::new("a", 40.0, 40.0, 20.0),
-            Geometry3D::new("b", 40.0, 40.0, 20.0),
-        ];
-        let make = || {
-            let mut r = SolveResult::new();
-            r.placements.push(
-                Placement::new_3d("a".to_string(), 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-                    .with_rotation_index(0),
-            );
-            // shifted so only a 5x40 strip (≈12.5%) of b's base sits on a's top
-            r.placements.push(
-                Placement::new_3d("b".to_string(), 0, 35.0, 0.0, 20.0, 0.0, 0.0, 0.0)
-                    .with_rotation_index(0),
-            );
-            r
-        };
-        let packer = Packer3D::default_config();
-
-        let mut grav = make();
-        packer.enforce_support(
-            &mut grav,
-            &geometries,
-            &Boundary3D::new(100.0, 100.0, 100.0).with_gravity(true),
-        );
-        assert_eq!(
-            grav.placements.len(),
-            2,
-            "gravity keeps a box that touches below"
-        );
-
-        let mut stab = make();
-        packer.enforce_support(
-            &mut stab,
-            &geometries,
-            &Boundary3D::new(100.0, 100.0, 100.0).with_stability(true),
-        );
-        assert!(
-            stab.placements.iter().all(|p| p.geometry_id == "a"),
-            "stability drops the under-supported box"
         );
     }
 

@@ -17,6 +17,7 @@
 
 use crate::boundary::Boundary3D;
 use crate::geometry::Geometry3D;
+use crate::support::{is_supported, required_base, vertical_spacing, Extent};
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use u_nesting_core::geom::nalgebra_types::NaVector3 as Vector3;
@@ -128,6 +129,10 @@ impl PlacedBox {
         self.position + self.dimensions
     }
 
+    fn extent(&self) -> Extent {
+        (self.position.into(), self.max_corner().into())
+    }
+
     /// Checks if this box overlaps with another box.
     pub fn overlaps(&self, other: &PlacedBox) -> bool {
         let self_max = self.max_corner();
@@ -153,8 +158,13 @@ pub struct ExtremePointSet {
     container: Vector3<f64>,
     /// Placed boxes.
     placed: Vec<PlacedBox>,
-    /// Spacing between boxes.
+    /// Spacing between boxes side by side.
     spacing: f64,
+    /// Spacing between a box and the one above it: none where boxes must
+    /// rest on each other.
+    vertical_spacing: f64,
+    /// The share of its base a box must have under it, where one is asked.
+    base: Option<f64>,
     /// Margin from container walls.
     margin: f64,
 }
@@ -169,6 +179,8 @@ impl ExtremePointSet {
             container,
             placed: Vec::new(),
             spacing,
+            vertical_spacing: vertical_spacing(boundary, spacing),
+            base: required_base(boundary),
             margin,
         };
 
@@ -228,11 +240,12 @@ impl ExtremePointSet {
         }
 
         // Choose the first EP where the box fits exactly: inside the container (with
-        // margin) and at least `spacing` from every placed box. The orientation, and
-        // therefore `dims`, is fixed by the caller's loop.
+        // margin), at least `spacing` from every placed box, and carried if the container
+        // asks for support. The orientation, and therefore `dims`, is fixed by the
+        // caller's loop.
         let best_ep_idx = candidates
             .iter()
-            .position(|ep| self.fits_at(ep.position, dims));
+            .position(|ep| self.fits_at(ep.position, dims) && self.carries(ep.position, dims));
 
         // Restore non-used EPs
         let result = if let Some(idx) = best_ep_idx {
@@ -276,7 +289,8 @@ impl ExtremePointSet {
     fn generate_new_eps(&mut self, placed: &PlacedBox) {
         // A neighbour must start `spacing` past a face, so that is where the new
         // corner goes; a corner flush with the face would always fail `fits_at`.
-        let past = placed.max_corner() + Vector3::new(self.spacing, self.spacing, self.spacing);
+        let past =
+            placed.max_corner() + Vector3::new(self.spacing, self.spacing, self.vertical_spacing);
         let container_max = self.container - Vector3::new(self.margin, self.margin, self.margin);
 
         if past.x < container_max.x - 1e-9 {
@@ -285,6 +299,7 @@ impl ExtremePointSet {
                 placed.position.y,
                 placed.position.z,
             ));
+            self.add_lowered(past.x, placed.position.y, placed.position.z);
         }
         if past.y < container_max.y - 1e-9 {
             self.add_ep_if_valid(ExtremePoint::new(
@@ -292,6 +307,7 @@ impl ExtremePointSet {
                 past.y,
                 placed.position.z,
             ));
+            self.add_lowered(placed.position.x, past.y, placed.position.z);
         }
         if past.z < container_max.z - 1e-9 {
             self.add_ep_if_valid(ExtremePoint::new(
@@ -302,12 +318,93 @@ impl ExtremePointSet {
         }
     }
 
+    /// Where boxes must rest, a corner beside a raised box hangs in the air:
+    /// adds the point below it, on the highest top under `(x, y)` or the floor.
+    fn add_lowered(&mut self, x: f64, y: f64, z: f64) {
+        if self.base.is_none() {
+            return;
+        }
+        let below = self
+            .placed
+            .iter()
+            .filter(|b| {
+                let max = b.max_corner();
+                b.position.x <= x + 1e-9
+                    && x < max.x - 1e-9
+                    && b.position.y <= y + 1e-9
+                    && y < max.y - 1e-9
+                    && max.z <= z + 1e-9
+            })
+            .fold(self.margin, |low, b| low.max(b.max_corner().z));
+        if below < z - 1e-9 {
+            self.add_ep_if_valid(ExtremePoint::new(x, y, below));
+        }
+    }
+
+    /// Whether a box of `dims` at `pos` is carried as the container asks.
+    fn carries(&self, pos: Vector3<f64>, dims: Vector3<f64>) -> bool {
+        self.base.is_none_or(|base| {
+            is_supported(
+                base,
+                self.margin,
+                pos.into(),
+                dims.into(),
+                self.placed.iter().map(PlacedBox::extent),
+            )
+        })
+    }
+
+    /// The points a finished packing leaves, for [`Self::only_unsupported`]:
+    /// those where a box as small as `least` on every axis fits.
+    pub(crate) fn of_packing(
+        boundary: &Boundary3D,
+        margin: f64,
+        spacing: f64,
+        mut boxes: Vec<PlacedBox>,
+        least: Vector3<f64>,
+    ) -> Self {
+        boxes.sort_by(|a, b| a.position.z.total_cmp(&b.position.z));
+        let mut set = Self::new(boundary, margin, spacing);
+        for placed in boxes {
+            set.generate_new_eps(&placed);
+            set.placed.push(placed);
+        }
+        let mut points: Vec<[f64; 3]> = set.points.drain().map(|p| p.0.position.into()).collect();
+        points.sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
+        points.dedup();
+        for [x, y, z] in points {
+            if set.fits_at(Vector3::new(x, y, z), least) {
+                set.points.push(OrderedEP(ExtremePoint::new(x, y, z)));
+            }
+        }
+        set
+    }
+
+    /// Whether `geom` still has a place among the points, but none that
+    /// carries it.
+    pub(crate) fn only_unsupported(&self, geom: &Geometry3D) -> bool {
+        let mut room = false;
+        for orientation in 0..geom.allowed_orientations().len() {
+            let dims = geom.dimensions_for_orientation(orientation);
+            for OrderedEP(ep) in &self.points {
+                if self.fits_at(ep.position, dims) {
+                    if self.carries(ep.position, dims) {
+                        return false;
+                    }
+                    room = true;
+                }
+            }
+        }
+        room
+    }
+
     /// Exact feasibility test for placing a box of `dims` with its min corner at `pos`.
     ///
     /// The box must lie within the container (respecting `margin`) and stay at least
     /// `spacing` away from every placed box. Two AABBs are `spacing` apart when they are
     /// separated along at least one axis by that gap, which for `spacing == 0` reduces to
-    /// "may touch but not overlap".
+    /// "may touch but not overlap". Where boxes must rest on each other the vertical gap
+    /// is zero.
     fn fits_at(&self, pos: Vector3<f64>, dims: Vector3<f64>) -> bool {
         const EPS: f64 = 1e-9;
         let max = pos + dims;
@@ -326,14 +423,15 @@ impl ExtremePointSet {
 
         // At least `spacing` from every placed box (separated on at least one axis).
         let s = self.spacing;
+        let sz = self.vertical_spacing;
         for b in &self.placed {
             let bmax = b.max_corner();
             let separated = pos.x >= bmax.x + s - EPS
                 || max.x <= b.position.x - s + EPS
                 || pos.y >= bmax.y + s - EPS
                 || max.y <= b.position.y - s + EPS
-                || pos.z >= bmax.z + s - EPS
-                || max.z <= b.position.z - s + EPS;
+                || pos.z >= bmax.z + sz - EPS
+                || max.z <= b.position.z - sz + EPS;
             if !separated {
                 return false;
             }
