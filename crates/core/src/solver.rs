@@ -343,7 +343,7 @@ pub struct Config {
     /// separation when its smallest step fails. `Some(0)`
     /// never stops for a stall: GA and BRKGA run on to their generation
     /// budget, SA restarts from its best layout at its initial temperature
-    /// each time it has cooled, separation takes large steps again, until its iteration budget, the time limit or
+    /// each time it has cooled, separation goes back to its first step, until its iteration budget, the time limit or
     /// a cancellation ends the run. `Some(n)` stops after `n` generations (or
     /// SA or separation iterations) without a better layout.
     pub stagnation_limit: Option<u32>,

@@ -166,7 +166,7 @@ Solve a 2D nesting problem.
     `separation` (iterations) may go without a better layout before the search stops, from 0
     to 4294967295; 0 never stops for a stall (`ga`/`brkga` run on to their
     generation budget, `sa` restarts from its best layout each time it has
-    cooled, `separation` takes large steps again). Omitted, `ga`/`brkga` stop after 50 generations without
+    cooled, `separation` goes back to its first step). Omitted, `ga`/`brkga` stop after 50 generations without
     improvement, `sa` when it has cooled and `separation` when its smallest step fails
   - A setting only some strategies read (`target_utilization`, `population_size`,
     `max_generations`, `max_iterations`, `stagnation_limit`, `crossover_rate`, `mutation_rate`, `seed`) is refused as

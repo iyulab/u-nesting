@@ -179,7 +179,7 @@
         },
         "stagnation_limit": {
           "type": "integer",
-          "description": "How long GA, BRKGA (generations) or SA, separation (iterations) may go without a better layout before the search stops. 0 never stops for a stall: GA and BRKGA run on to their generation budget, SA restarts from its best layout each time it has cooled, separation takes large steps again. Omitted, GA and BRKGA stop after 50 generations without improvement, SA when it has cooled and separation when its smallest step fails. Refused (invalid_option) under any other strategy.",
+          "description": "How long GA, BRKGA (generations) or SA, separation (iterations) may go without a better layout before the search stops. 0 never stops for a stall: GA and BRKGA run on to their generation budget, SA restarts from its best layout each time it has cooled, separation goes back to its first step. Omitted, GA and BRKGA stop after 50 generations without improvement, SA when it has cooled and separation when its smallest step fails. Refused (invalid_option) under any other strategy.",
           "minimum": 0,
           "maximum": 4294967295
         },

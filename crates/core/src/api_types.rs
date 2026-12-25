@@ -406,7 +406,7 @@ pub struct ConfigRequest {
     /// layout before it stops -- generations (GA, BRKGA) or iterations (SA,
     /// separation), a whole number from 0 to 4294967295. 0 never stops for a stall: GA and BRKGA run on to
     /// their generation budget, SA restarts from its best layout each time it
-    /// has cooled, separation takes large steps again each time its smallest
+    /// has cooled, separation goes back to its first step each time its smallest
     /// fails. Omitted: GA and BRKGA stop after 50 generations without
     /// improvement, SA when it has cooled, separation when its smallest step
     /// fails (see `Config::stagnation_limit`).

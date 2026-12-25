@@ -208,7 +208,8 @@ layout it starts from within that time. Run both when the limit is short.
 
 A run uses one thread. With threads to spare, run several seeds at once and keep
 the densest layout: on the same instances the best of three seeds was 0.8
-percentage points denser than one at a minute (80.9 % against 80.1 %).
+percentage points denser than one at a minute (80.9 % against 80.1 %, measured
+before the search took its present, smaller steps).
 
 ### What the 2D heuristic and search strategies guarantee
 
@@ -389,9 +390,11 @@ JavaScript, C, .NET and Python.
 
 Conditions: December 2026, AMD Ryzen 5 3500U, Windows 11, one thread, release
 builds, runs one after another. `separation` was measured on development
-versions -- at 120 s on the current one, at 30 s on an earlier one that did
+versions that shortened the strip in larger steps -- at 30 s on one that also did
 about half as many rounds in the same time -- and the other strategies on the
-version before it; Sparrow is commit `6186a79`, built with the stable toolchain and without
+version before it. The present smaller steps came out 1.0 point denser at a
+minute (81.1 % against 80.1 %, nine seeds, four runs at a time) and are not in the
+table yet; Sparrow is commit `6186a79`, built with the stable toolchain and without
 SIMD, which its authors recommend for speed. `ga`, `brkga` and `sa` stopped at
 their own budget after 9 to 14 s of the 30 on average. Every layout was checked
 by a separate script (pieces complete, rotations allowed, inside the strip, no

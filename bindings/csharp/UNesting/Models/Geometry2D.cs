@@ -151,7 +151,7 @@ public class Config2D
     /// <summary>
     /// How long GA, BRKGA (generations) or SA, separation (iterations) may go without a better layout before the
     /// search stops, from 0 to 4294967295; 0 never stops for a stall (GA and BRKGA run on to their
-    /// generation budget, SA restarts from its best layout each time it has cooled, separation takes large steps again). Null keeps each
+    /// generation budget, SA restarts from its best layout each time it has cooled, separation goes back to its first step). Null keeps each
     /// strategy's rule (GA, BRKGA: 50 generations without improvement; SA: until it has cooled; separation: until its smallest step fails).
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

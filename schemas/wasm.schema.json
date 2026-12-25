@@ -253,7 +253,7 @@
         },
         "stagnation_limit": {
           "default": null,
-          "description": "GA/BRKGA/SA/separation: how long the search may go without a better\nlayout before it stops -- generations (GA, BRKGA) or iterations (SA,\nseparation), a whole number from 0 to 4294967295. 0 never stops for a stall: GA and BRKGA run on to\ntheir generation budget, SA restarts from its best layout each time it\nhas cooled, separation takes large steps again each time its smallest\nfails. Omitted: GA and BRKGA stop after 50 generations without\nimprovement, SA when it has cooled, separation when its smallest step\nfails (see `Config::stagnation_limit`).",
+          "description": "GA/BRKGA/SA/separation: how long the search may go without a better\nlayout before it stops -- generations (GA, BRKGA) or iterations (SA,\nseparation), a whole number from 0 to 4294967295. 0 never stops for a stall: GA and BRKGA run on to\ntheir generation budget, SA restarts from its best layout each time it\nhas cooled, separation goes back to its first step each time its smallest\nfails. Omitted: GA and BRKGA stop after 50 generations without\nimprovement, SA when it has cooled, separation when its smallest step\nfails (see `Config::stagnation_limit`).",
           "format": "int128",
           "type": [
             "integer",

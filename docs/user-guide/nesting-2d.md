@@ -126,7 +126,7 @@ layout is read afterwards.
 | `population_size` | integer | 30 | GA/BRKGA population size, at least 2; a value you set is run as given |
 | `max_generations` | integer | 50 | GA/BRKGA generation budget, at least 0; a value you set is run as given |
 | `max_iterations` | integer | 500 (`sa`), 1000 (`gdrr`, `alns`), 10000 (`separation`) | SA/GDRR/ALNS/separation iteration budget, at least 1; a seeded run that ends on it rather than on the time limit is reproduced exactly |
-| `stagnation_limit` | integer | 50 (`ga`, `brkga`), none (`sa` stops when it has cooled, `separation` when its smallest step fails) | Generations (`ga`, `brkga`) or iterations (`sa`, `separation`) without a better layout before the search stops, 0 to 4294967295; 0 never stops for a stall -- `ga`/`brkga` run on to their generation budget, `sa` restarts from its best layout each time it has cooled, `separation` takes large steps again |
+| `stagnation_limit` | integer | 50 (`ga`, `brkga`), none (`sa` stops when it has cooled, `separation` when its smallest step fails) | Generations (`ga`, `brkga`) or iterations (`sa`, `separation`) without a better layout before the search stops, 0 to 4294967295; 0 never stops for a stall -- `ga`/`brkga` run on to their generation budget, `sa` restarts from its best layout each time it has cooled, `separation` goes back to its first step |
 | `crossover_rate` | number | 0.85 | GA crossover probability, in [0, 1] |
 | `mutation_rate` | number | 0.05 | GA mutation probability, in [0, 1] |
 

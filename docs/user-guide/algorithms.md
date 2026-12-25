@@ -335,7 +335,7 @@ The answer is always a layout without overlaps, never longer than the start.
 
 **Parameters**: `time_limit_ms`, `seed`, `max_iterations` (rounds of step 3 over
 the run, 10000), `target_utilization`, `stagnation_limit` (rounds since the last
-shorter layout; 0 takes large steps again instead of stopping).
+shorter layout; 0 goes back to its first step instead of stopping).
 
 **Limits**:
 - One sheet: `multi_sheet` is refused

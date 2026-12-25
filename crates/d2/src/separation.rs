@@ -72,9 +72,12 @@ const NEAR: f64 = 0.1;
 const FIRST_STEP: f64 = 0.05;
 const LAST_STEP: f64 = 1e-4;
 /// The share of the length taken off at first, and the least one: below it the
-/// layout is as short as this search gets it.
-const SHRINK: f64 = 0.04;
-const LEAST_SHRINK: f64 = 5e-4;
+/// layout is as short as this search gets it. Small from the start: a layout
+/// shortened by a tenth of a percent overlaps little, so most attempts succeed
+/// and each carries on from the last. Starting at 4 % left the same time about
+/// one percentage point less dense.
+const SHRINK: f64 = 1e-3;
+const LEAST_SHRINK: f64 = 1e-5;
 
 /// The settings of one run.
 #[derive(Debug, Clone)]
