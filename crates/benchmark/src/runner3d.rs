@@ -320,12 +320,11 @@ impl BenchmarkResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dataset3d::{InstanceClass, InstanceGenerator};
+    use crate::dataset3d::InstanceClass;
 
     #[test]
     fn test_run_small_dataset() {
-        let gen = InstanceGenerator::new(100.0).with_seed(42);
-        let dataset = gen.generate(InstanceClass::MPV5, 5);
+        let dataset = Dataset3D::generate(InstanceClass::MPV5, 5, 1);
 
         let config = BenchmarkConfig3D::quick()
             .with_strategies(vec![Strategy::BottomLeftFill])

@@ -1,13 +1,17 @@
 //! 3D benchmark dataset types and generators.
 //!
-//! Based on Martello, Pisinger, Vigo (2000) instance generation methodology.
+//! [`Dataset3D::generate`] gives the instances the three-dimensional bin
+//! packing literature reports on, box for box: Martello, Pisinger & Vigo,
+//! "The three-dimensional bin packing problem", Operations Research 48(2),
+//! 2000. The class definitions are also in Crainic, Perboli & Tadei, "Extreme
+//! point-based heuristics for three-dimensional bin packing", INFORMS Journal
+//! on Computing 20(3), 2008, section 6.
 //!
 //! Dimensions follow the paper's naming and order -- width, height, depth --
 //! and height is taken as the vertical axis. The engine reads a box as
 //! `[width, depth, height]`; [`Item3D::engine_dimensions`] and
 //! [`Dataset3D::engine_bin`] give the values in that order.
 
-use rand::prelude::*;
 use serde::{Deserialize, Serialize};
 
 /// Information about a 3D benchmark dataset.
@@ -165,32 +169,27 @@ pub enum OrientationConstraint {
     Fixed,
 }
 
-/// Instance class based on MPV (Martello-Pisinger-Vigo) methodology.
+/// The classes of the literature. A box of `MPV1` to `MPV5` is of the class's
+/// own type with probability 60 % and of each other type with 10 %; the bin is
+/// a cube of [`bin_dimension`](Self::bin_dimension). All sizes are integers.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum InstanceClass {
-    /// Type 1: Small width, large height and depth
-    /// w: [1, W/2], h: [2H/3, H], d: [2D/3, D]
+    /// Mostly type 1: w in `[1, W/2]`, h in `[2H/3, H]`, d in `[2D/3, D]`
     MPV1,
-    /// Type 2: Large width, small height, large depth
-    /// w: [2W/3, W], h: [1, H/2], d: [2D/3, D]
+    /// Mostly type 2: w in `[2W/3, W]`, h in `[1, H/2]`, d in `[2D/3, D]`
     MPV2,
-    /// Type 3: Large width and height, small depth
-    /// w: [2W/3, W], h: [2H/3, H], d: [1, D/2]
+    /// Mostly type 3: w in `[2W/3, W]`, h in `[2H/3, H]`, d in `[1, D/2]`
     MPV3,
-    /// Type 4: Medium-sized items (half of each dimension)
-    /// w: [W/2, W], h: [H/2, H], d: [D/2, D]
+    /// Mostly type 4: every side in the upper half of the bin's
     MPV4,
-    /// Type 5: Small items (quarter of each dimension)
-    /// w: [1, W/2], h: [1, H/2], d: [1, D/2]
+    /// Mostly type 5: every side in the lower half of the bin's
     MPV5,
-    /// Type 6: Berkey-Wang uniform [1, 10]
+    /// Berkey-Wang: every side in `[1, 10]`, bin 10
     BW6,
-    /// Type 7: Berkey-Wang uniform [1, 35]
+    /// Berkey-Wang: every side in `[1, 35]`, bin 40
     BW7,
-    /// Type 8: Berkey-Wang uniform [1, 100]
+    /// Berkey-Wang: every side in `[1, 100]`, bin 100
     BW8,
-    /// Custom instance class
-    Custom,
 }
 
 impl InstanceClass {
@@ -205,13 +204,12 @@ impl InstanceClass {
             InstanceClass::BW6 => "BW6",
             InstanceClass::BW7 => "BW7",
             InstanceClass::BW8 => "BW8",
-            InstanceClass::Custom => "Custom",
         }
     }
 
-    /// All standard instance classes.
-    pub fn all_standard() -> Vec<InstanceClass> {
-        vec![
+    /// All instance classes.
+    pub fn all() -> [InstanceClass; 8] {
+        [
             InstanceClass::MPV1,
             InstanceClass::MPV2,
             InstanceClass::MPV3,
@@ -222,155 +220,86 @@ impl InstanceClass {
             InstanceClass::BW8,
         ]
     }
-}
 
-/// 3D instance generator following MPV methodology.
-pub struct InstanceGenerator {
-    bin_dim: f64,
-    seed: Option<u64>,
-}
-
-impl InstanceGenerator {
-    /// Creates a new generator with specified bin dimension.
-    /// MPV uses cubic bins where W = H = D = bin_dim.
-    pub fn new(bin_dim: f64) -> Self {
-        Self {
-            bin_dim,
-            seed: None,
+    /// The side of the class's cubic bin.
+    pub fn bin_dimension(&self) -> u32 {
+        match self {
+            InstanceClass::BW6 => 10,
+            InstanceClass::BW7 => 40,
+            _ => 100,
         }
     }
 
-    /// Creates a generator with default bin dimension (100).
-    pub fn default_bin() -> Self {
-        Self::new(100.0)
+    /// The type most boxes are of, for the classes that mix types.
+    fn main_type(&self) -> Option<u32> {
+        match self {
+            InstanceClass::MPV1 => Some(1),
+            InstanceClass::MPV2 => Some(2),
+            InstanceClass::MPV3 => Some(3),
+            InstanceClass::MPV4 => Some(4),
+            InstanceClass::MPV5 => Some(5),
+            InstanceClass::BW6 | InstanceClass::BW7 | InstanceClass::BW8 => None,
+        }
+    }
+}
+
+/// The `lrand48` sequence, which the literature's instances are drawn from.
+struct Rand48(u64);
+
+impl Rand48 {
+    fn new(seed: u32) -> Self {
+        Self(u64::from(seed) << 16 | 0x330E)
     }
 
-    /// Sets the random seed for reproducibility.
-    pub fn with_seed(mut self, seed: u64) -> Self {
-        self.seed = Some(seed);
-        self
+    /// The next integer in `[lo, hi]`.
+    fn in_range(&mut self, (lo, hi): (u32, u32)) -> u32 {
+        self.0 = self.0.wrapping_mul(0x5_DEEC_E66D).wrapping_add(0xB) & 0xFFFF_FFFF_FFFF;
+        (self.0 >> 17) as u32 % (hi - lo + 1) + lo
     }
+}
 
-    /// Generates an instance of the specified class.
-    pub fn generate(&self, class: InstanceClass, num_items: usize) -> Dataset3D {
-        let mut rng: Box<dyn Rng> = match self.seed {
-            Some(seed) => Box::new(StdRng::seed_from_u64(seed)),
-            None => Box::new(rand::rng()),
-        };
-
-        let items: Vec<Item3D> = (0..num_items)
-            .map(|id| self.generate_item(class, id, &mut rng))
+impl Dataset3D {
+    /// Instance `instance` of `num_items` boxes of `class`. The literature
+    /// reports means over instances 1 to 10 of 50, 100, 150 and 200 boxes.
+    /// Boxes keep their orientation.
+    pub fn generate(class: InstanceClass, num_items: usize, instance: u32) -> Self {
+        let bin = class.bin_dimension();
+        let mut rng = Rand48::new(instance + num_items as u32);
+        let small = (1, bin / 2);
+        let large = (2 * bin / 3, bin);
+        let half = (bin / 2, bin);
+        let items = (0..num_items)
+            .map(|id| {
+                let ranges = match class.main_type() {
+                    // A draw of 1 to 5 names the type; 6 to 10 is the class's own.
+                    Some(own) => match Some(rng.in_range((1, 10)))
+                        .filter(|t| *t <= 5)
+                        .unwrap_or(own)
+                    {
+                        1 => [small, large, large],
+                        2 => [large, small, large],
+                        3 => [large, large, small],
+                        4 => [half; 3],
+                        _ => [small; 3],
+                    },
+                    None => match class {
+                        InstanceClass::BW6 => [(1, 10); 3],
+                        InstanceClass::BW7 => [(1, 35); 3],
+                        _ => [(1, 100); 3],
+                    },
+                };
+                let [w, h, d] = ranges.map(|range| f64::from(rng.in_range(range)));
+                Item3D::new(id, w, h, d).with_orientations(OrientationConstraint::Fixed)
+            })
             .collect();
-
-        let name = format!("{}_{}_n{}", class.id(), self.bin_dim as u32, num_items);
-
-        Dataset3D {
-            name,
+        Self {
+            name: format!("{}_{bin}_n{num_items}_i{instance}", class.id()),
             instance_class: class,
             items,
-            bin_dimensions: [self.bin_dim, self.bin_dim, self.bin_dim],
+            bin_dimensions: [f64::from(bin); 3],
             lower_bound: None,
             best_known: None,
         }
-    }
-
-    /// Generates a single item based on class constraints.
-    fn generate_item(&self, class: InstanceClass, id: usize, rng: &mut dyn Rng) -> Item3D {
-        let (w, h, d) = match class {
-            InstanceClass::MPV1 => {
-                // Small width, large height and depth
-                let w = rng.random_range(1.0..=self.bin_dim / 2.0);
-                let h = rng.random_range(2.0 * self.bin_dim / 3.0..=self.bin_dim);
-                let d = rng.random_range(2.0 * self.bin_dim / 3.0..=self.bin_dim);
-                (w, h, d)
-            }
-            InstanceClass::MPV2 => {
-                // Large width, small height, large depth
-                let w = rng.random_range(2.0 * self.bin_dim / 3.0..=self.bin_dim);
-                let h = rng.random_range(1.0..=self.bin_dim / 2.0);
-                let d = rng.random_range(2.0 * self.bin_dim / 3.0..=self.bin_dim);
-                (w, h, d)
-            }
-            InstanceClass::MPV3 => {
-                // Large width and height, small depth
-                let w = rng.random_range(2.0 * self.bin_dim / 3.0..=self.bin_dim);
-                let h = rng.random_range(2.0 * self.bin_dim / 3.0..=self.bin_dim);
-                let d = rng.random_range(1.0..=self.bin_dim / 2.0);
-                (w, h, d)
-            }
-            InstanceClass::MPV4 => {
-                // Medium-sized items
-                let w = rng.random_range(self.bin_dim / 2.0..=self.bin_dim);
-                let h = rng.random_range(self.bin_dim / 2.0..=self.bin_dim);
-                let d = rng.random_range(self.bin_dim / 2.0..=self.bin_dim);
-                (w, h, d)
-            }
-            InstanceClass::MPV5 => {
-                // Small items
-                let w = rng.random_range(1.0..=self.bin_dim / 2.0);
-                let h = rng.random_range(1.0..=self.bin_dim / 2.0);
-                let d = rng.random_range(1.0..=self.bin_dim / 2.0);
-                (w, h, d)
-            }
-            InstanceClass::BW6 => {
-                // Berkey-Wang [1, 10]
-                let w = rng.random_range(1.0..=10.0);
-                let h = rng.random_range(1.0..=10.0);
-                let d = rng.random_range(1.0..=10.0);
-                (w, h, d)
-            }
-            InstanceClass::BW7 => {
-                // Berkey-Wang [1, 35]
-                let w = rng.random_range(1.0..=35.0);
-                let h = rng.random_range(1.0..=35.0);
-                let d = rng.random_range(1.0..=35.0);
-                (w, h, d)
-            }
-            InstanceClass::BW8 => {
-                // Berkey-Wang [1, 100]
-                let w = rng.random_range(1.0..=100.0);
-                let h = rng.random_range(1.0..=100.0);
-                let d = rng.random_range(1.0..=100.0);
-                (w, h, d)
-            }
-            InstanceClass::Custom => {
-                // Default to uniform [1, bin_dim]
-                let w = rng.random_range(1.0..=self.bin_dim);
-                let h = rng.random_range(1.0..=self.bin_dim);
-                let d = rng.random_range(1.0..=self.bin_dim);
-                (w, h, d)
-            }
-        };
-
-        Item3D::new(id, w.round(), h.round(), d.round())
-    }
-
-    /// Generates a batch of instances for all standard classes.
-    pub fn generate_batch(&self, num_items: usize, instances_per_class: usize) -> Vec<Dataset3D> {
-        let mut datasets = Vec::new();
-
-        for class in InstanceClass::all_standard() {
-            for i in 0..instances_per_class {
-                let gen = InstanceGenerator::new(self.bin_dim).with_seed(i as u64 * 12345 + 1);
-                let mut dataset = gen.generate(class, num_items);
-                dataset.name = format!(
-                    "{}_{}_n{}_i{}",
-                    class.id(),
-                    self.bin_dim as u32,
-                    num_items,
-                    i + 1
-                );
-                datasets.push(dataset);
-            }
-        }
-
-        datasets
-    }
-}
-
-impl Default for InstanceGenerator {
-    fn default() -> Self {
-        Self::default_bin()
     }
 }
 
@@ -378,65 +307,52 @@ impl Default for InstanceGenerator {
 mod tests {
     use super::*;
 
+    fn sizes(dataset: &Dataset3D) -> Vec<[f64; 3]> {
+        dataset.items.iter().map(|i| i.dimensions).collect()
+    }
+
+    /// Values of a second implementation of the published definitions.
     #[test]
-    fn test_generate_mpv1() {
-        let gen = InstanceGenerator::new(100.0).with_seed(42);
-        let dataset = gen.generate(InstanceClass::MPV1, 10);
-
-        assert_eq!(dataset.items.len(), 10);
-        assert_eq!(dataset.bin_dimensions, [100.0, 100.0, 100.0]);
-
-        // Verify MPV1 constraints: small width, large height/depth
-        for item in &dataset.items {
-            assert!(item.width() >= 1.0 && item.width() <= 50.0);
-            assert!(item.height() >= 66.0 && item.height() <= 100.0);
-            assert!(item.depth() >= 66.0 && item.depth() <= 100.0);
-        }
+    fn the_instances_are_those_of_the_literature() {
+        let first = sizes(&Dataset3D::generate(InstanceClass::MPV1, 50, 1));
+        assert_eq!(
+            first[..4],
+            [
+                [39.0, 85.0, 72.0],
+                [11.0, 84.0, 96.0],
+                [36.0, 10.0, 34.0],
+                [12.0, 76.0, 71.0]
+            ]
+        );
+        let last = sizes(&Dataset3D::generate(InstanceClass::BW7, 200, 10));
+        assert_eq!(
+            last[197..],
+            [[31.0, 29.0, 28.0], [3.0, 18.0, 6.0], [22.0, 35.0, 4.0]]
+        );
+        let volumes = InstanceClass::all()
+            .map(|class| Dataset3D::generate(class, 100, 3).total_item_volume());
+        assert_eq!(
+            volumes,
+            [
+                21_206_608.0,
+                19_830_678.0,
+                20_821_588.0,
+                34_823_713.0,
+                12_874_763.0,
+                17_328.0,
+                556_453.0,
+                14_304_278.0
+            ]
+        );
     }
 
     #[test]
-    fn test_generate_mpv5() {
-        let gen = InstanceGenerator::new(100.0).with_seed(42);
-        let dataset = gen.generate(InstanceClass::MPV5, 20);
-
-        assert_eq!(dataset.items.len(), 20);
-
-        // Verify MPV5 constraints: all small
-        for item in &dataset.items {
-            assert!(item.width() >= 1.0 && item.width() <= 50.0);
-            assert!(item.height() >= 1.0 && item.height() <= 50.0);
-            assert!(item.depth() >= 1.0 && item.depth() <= 50.0);
-        }
-    }
-
-    #[test]
-    fn test_volume_lower_bound() {
-        let gen = InstanceGenerator::new(100.0).with_seed(42);
-        let dataset = gen.generate(InstanceClass::MPV5, 50);
-
-        let lb = dataset.volume_lower_bound();
-        assert!(lb >= 1);
-    }
-
-    #[test]
-    fn test_generate_batch() {
-        let gen = InstanceGenerator::new(100.0);
-        let datasets = gen.generate_batch(10, 2);
-
-        // 8 classes * 2 instances each = 16 datasets
-        assert_eq!(datasets.len(), 16);
-    }
-
-    #[test]
-    fn test_deterministic_generation() {
-        let gen1 = InstanceGenerator::new(100.0).with_seed(12345);
-        let gen2 = InstanceGenerator::new(100.0).with_seed(12345);
-
-        let ds1 = gen1.generate(InstanceClass::MPV1, 5);
-        let ds2 = gen2.generate(InstanceClass::MPV1, 5);
-
-        for (item1, item2) in ds1.items.iter().zip(ds2.items.iter()) {
-            assert_eq!(item1.dimensions, item2.dimensions);
-        }
+    fn a_class_mixes_the_types_around_its_own() {
+        let boxes: Vec<_> = (1..=10)
+            .flat_map(|i| sizes(&Dataset3D::generate(InstanceClass::MPV5, 200, i)))
+            .collect();
+        let small = boxes.iter().filter(|b| b.iter().all(|s| *s < 50.0)).count();
+        let share = small as f64 / boxes.len() as f64;
+        assert!((0.55..0.65).contains(&share), "{share}");
     }
 }

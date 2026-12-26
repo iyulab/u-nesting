@@ -38,7 +38,7 @@ pub use runner::{BenchmarkConfig, BenchmarkRunner};
 pub use synthetic::{SyntheticDatasets, SyntheticGenerator};
 
 // 3D exports
-pub use dataset3d::{Dataset3D, Dataset3DInfo, InstanceClass, InstanceGenerator, Item3D};
+pub use dataset3d::{Dataset3D, Dataset3DInfo, InstanceClass, Item3D};
 pub use runner3d::{BenchmarkConfig3D, BenchmarkRunner3D, BenchmarkSummary3D};
 
 // Scenario exports

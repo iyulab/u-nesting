@@ -2746,7 +2746,6 @@ mod engine_card_tests {
         // The benchmark harness times and samples its own runs; it is not an
         // operation.
         let expected: Vec<(String, &str)> = [
-            ("crates/benchmark/src/dataset3d.rs", "rand::rng()"),
             ("crates/benchmark/src/result.rs", "SystemTime"),
             ("crates/benchmark/src/runner.rs", "Instant::now"),
             ("crates/benchmark/src/runner3d.rs", "Instant::now"),
