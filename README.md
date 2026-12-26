@@ -399,6 +399,47 @@ to 14 s of the 30 on average. Every layout was checked by a separate script
 The instances are not in this repository; `bench-runner run -d MARQUES -i marques
 -s separation -t 30` (`crates/benchmark`) downloads one and runs it.
 
+### Bin packing in 3D
+
+The 240 instances of Martello, Pisinger and Vigo's 3D bin packing problem that
+the literature tabulates (classes 1, 4, 5, 6, 7 and 8; 50, 100, 150 and 200
+boxes; ten instances each): fewest equal cubic bins, boxes not rotated. The
+figure is the sum over the 24 groups of the mean number of bins, so lower is
+better:
+
+| Method | Bins | Against GLS |
+|--------|------|-------------|
+| Lower bound | 708.8 | -2.9 % |
+| GLS, 1000 s | 730.2 | |
+| C-EPBFD, constructive | 743.4 | +1.8 % |
+| `ep` | 757.8 | +3.8 % |
+| MPV, 1000 s | 769.9 | +5.4 % |
+| `brkga` | 850.8 | +16.5 % |
+| `sa` | 851.8 | +16.7 % |
+| `ga` | 854.5 | +17.0 % |
+| `blf` | 890.7 | +22.0 % |
+
+The methods without a strategy name are published values
+([Crainic, Perboli and Tadei](https://www.cirrelt.ca/documentstravail/cirrelt-2007-41.pdf)),
+from other machines and other time limits: they say where the results stand,
+not which solver is faster. The instances were generated again, from
+the published definition and the seeding of its authors' generator; they were
+not compared box by box with that generator's output.
+
+A call packs one container, so the bins were filled one after another, each with
+the boxes the last one left. Use `ep` for that; it took 7 ms per instance on
+average. The searches (`ga`, `brkga`, `sa`) are made for one container: they put
+the number of boxes first, not the bins the rest will need.
+With `gravity` `ep` needs 755.2 bins, with `stability` 764.2.
+
+Conditions: December 2026, development version, AMD Ryzen 5 3500U, Windows 11,
+one thread per run, five runs at a time, one run per instance and strategy, at
+most 10 s for an instance. Every packing was checked by a separate script (each
+box once, inside the bin, no overlap, support where asked); none failed.
+
+`cargo run --release -p u-nesting-benchmark --example bin_packing_3d -- ep none
+MPV1 50 1 10 10000` runs one group and prints every placement.
+
 ## Architecture
 
 ```text
