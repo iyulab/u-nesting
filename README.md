@@ -69,8 +69,8 @@ A test dataset with **9 different polygon shapes** and **50 total pieces** on a 
 
 ```toml
 [dependencies]
-u-nesting = "0.30"                                   # 2D + 3D (default features)
-u-nesting = { version = "0.30", default-features = false, features = ["d2"] }  # 2D only
+u-nesting = "0.31"                                   # 2D + 3D (default features)
+u-nesting = { version = "0.31", default-features = false, features = ["d2"] }  # 2D only
 ```
 
 Features: `d2` and `d3` (default) select the dimensions, `cutting` adds cutting
@@ -388,7 +388,7 @@ several sheets, a checker that judges any layout, and the same calls from Rust,
 JavaScript, C, .NET and Python.
 
 Conditions: December 2026, AMD Ryzen 5 3500U, Windows 11, one thread, release
-builds, runs one after another. `separation` (the development version) and
+builds, runs one after another. `separation` (the development version of 0.31.0) and
 Sparrow were measured on the same day; the other strategies some days earlier on
 the version before, when the machine ran somewhat slower. Sparrow is commit
 `6186a79`, built with the stable toolchain and without SIMD, which its authors
@@ -432,7 +432,7 @@ average. The searches (`ga`, `brkga`, `sa`) are made for one container: they put
 the number of boxes first, not the bins the rest will need.
 With `gravity` `ep` needs 755.2 bins, with `stability` 764.2.
 
-Conditions: December 2026, development version, AMD Ryzen 5 3500U, Windows 11,
+Conditions: December 2026, development version of 0.31.0, AMD Ryzen 5 3500U, Windows 11,
 one thread per run, five runs at a time, one run per instance and strategy, at
 most 10 s for an instance. Every packing was checked by a separate script (each
 box once, inside the bin, no overlap, support where asked); none failed.

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-27
+
 ### Added
 
 - A 2D strategy, `separation` (Rust `Strategy::Separation`, .NET `Strategy2D.Separation`): it shortens a complete
@@ -40,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   packed 230 boxes of 384 instead of 94, `ep` 211 instead of 164 and `sa` 288 instead of 167 (1 s limit).
 - **Breaking** (Rust): `UnplacedReason` has the variant `Unsupported`, which an exhaustive `match` must handle.
 - The minimum supported Rust version is 1.90 (it was 1.89): `rstar` 0.14 requires it.
-- Requires `rstar` 0.14, u-geometry 0.8 and u-metaheur 0.21.
+- Requires `rstar` 0.14, u-geometry 0.8.1 and u-metaheur 0.21.
 - The strategies that place by no-fit polygons (`nfp`, `ga`, `brkga`, `sa`, `gdrr`, `alns`) take the length of an
   edge once per edge, not once per pair of edges, when they look for where two outlines cross. Layouts are
   unchanged to the last bit. A 60-part `nfp` run takes about two thirds of the time natively and about a fifth of the
