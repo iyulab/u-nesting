@@ -131,6 +131,20 @@ pub fn check_2d(
         ));
     }
     let problem = request.problem;
+    let actual_boundaries = if problem.additional_sheets.is_empty() && solved.sheets.is_empty() {
+        None
+    } else {
+        let boundaries = problem.sheet_boundaries(&solved).and_then(|sheets| {
+            sheets
+                .into_iter()
+                .map(Boundary2D::from_request)
+                .collect::<u_nesting_core::Result<Vec<_>>>()
+        });
+        match boundaries {
+            Ok(boundaries) => Some(boundaries),
+            Err(error) => return CheckResponse::refused(&error),
+        }
+    };
     let read = || -> u_nesting_core::Result<(Vec<Geometry2D>, Boundary2D, LayoutRules)> {
         let geometries = Geometry2D::from_requests(problem.geometries)?;
         let boundary = Boundary2D::from_request(problem.boundary)?;
@@ -171,12 +185,13 @@ pub fn check_2d(
             rotation_index: None,
         })
         .collect();
-    let violations = check_layout(
+    let violations = check_layout_on_sheets(
         &geometries,
         &boundary,
         &rules,
         &placements,
         &solved.unplaced,
+        actual_boundaries.as_deref(),
     )
     .into_iter()
     .map(|v| match v {
@@ -273,6 +288,20 @@ pub fn check_layout(
     placements: &[Placement<f64>],
     unplaced: &[String],
 ) -> Vec<LayoutViolation> {
+    check_layout_on_sheets(geometries, boundary, rules, placements, unplaced, None)
+}
+
+/// [`check_layout`] where each used sheet may have its own rectangle: `boundaries[i]`
+/// is the boundary of sheet `i` (mixed-sheet inventories). `None` means every
+/// sheet is `boundary`.
+fn check_layout_on_sheets(
+    geometries: &[Geometry2D],
+    boundary: &Boundary2D,
+    rules: &LayoutRules,
+    placements: &[Placement<f64>],
+    unplaced: &[String],
+    boundaries: Option<&[Boundary2D]>,
+) -> Vec<LayoutViolation> {
     let mut out = Vec::new();
     let by_id: HashMap<&str, &Geometry2D> =
         geometries.iter().map(|g| (g.id().as_str(), g)).collect();
@@ -332,7 +361,10 @@ pub fn check_layout(
                 sheet: p.boundary_index,
             });
         }
-        if !crate::is_placement_within_bounds(p, geom, boundary, rules.margin, tolerance) {
+        let actual_boundary = boundaries
+            .and_then(|sheets| sheets.get(p.boundary_index))
+            .unwrap_or(boundary);
+        if !crate::is_placement_within_bounds(p, geom, actual_boundary, rules.margin, tolerance) {
             out.push(LayoutViolation::OutsideBoundary {
                 placement: i,
                 id: id.to_string(),

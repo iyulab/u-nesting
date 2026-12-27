@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/service",
     "crates/core",
     "crates/d2",
     "crates/d3",
