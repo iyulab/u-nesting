@@ -411,6 +411,7 @@ better:
 |--------|------|-------------|
 | Lower bound | 708.8 | -2.9 % |
 | GLS, 1000 s | 730.2 | |
+| PackingSolver, 10 s, same machine | 735.7 | +0.8 % |
 | C-EPBFD, constructive | 743.4 | +1.8 % |
 | `ep` | 757.8 | +3.8 % |
 | MPV, 1000 s | 769.9 | +5.4 % |
@@ -419,7 +420,13 @@ better:
 | `ga` | 854.5 | +17.0 % |
 | `blf` | 890.7 | +22.0 % |
 
-The methods without a strategy name are published values
+[PackingSolver](https://github.com/fontanf/packingsolver) is an open-source
+solver that fills all the bins together. On the same machine it needs 2.9 % fewer
+bins than `ep`: fewer on 162 instances, as many on 78, more on none. If the
+fewest bins matter more than the time, use it. With 1 s it had an answer for 130
+of the 240 instances.
+
+The other methods without a strategy name are published values
 ([Crainic, Perboli and Tadei](https://www.cirrelt.ca/documentstravail/cirrelt-2007-41.pdf)),
 from other machines and other time limits: they say where the results stand,
 not which solver is faster. The instances were generated again, from
@@ -436,6 +443,11 @@ Conditions: December 2026, development version of 0.31.0, AMD Ryzen 5 3500U, Win
 one thread per run, five runs at a time, one run per instance and strategy, at
 most 10 s for an instance. Every packing was checked by a separate script (each
 box once, inside the bin, no overlap, support where asked); none failed.
+PackingSolver is its Windows release build of 26 December 2026, each run held to
+one core and five at a time, with `--reduce false --use-tree-search true
+--use-sequential-value-correction true`: with its default settings it had no
+answer for most trial instances of 150 and 200 boxes within the 10 s. Its runs
+took 9.7 s on average and 16.9 s at most.
 
 `cargo run --release -p u-nesting-benchmark --example bin_packing_3d -- ep none
 MPV1 50 1 10 10000` runs one group and prints every placement.
