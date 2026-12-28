@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The NuGet and npm packages carry `LICENSE` and `THIRD-PARTY-NOTICES`: the crates compiled into the native libraries
+  and the WebAssembly module, with their licence texts, taken from the build being packed.
+
 ### Changed
 
 - Requires u-metaheur 0.22.

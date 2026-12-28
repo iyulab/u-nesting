@@ -305,4 +305,5 @@ public class Packer3D : IDisposable
 
 ## License
 
-MIT License - see [LICENSE](../../LICENSE) for details.
+MIT. The notices of the Rust crates compiled into the native libraries are in the
+package's `THIRD-PARTY-NOTICES`.

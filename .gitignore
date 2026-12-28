@@ -34,6 +34,8 @@ crates/ffi/include/
 # NuGet packages (`dotnet pack -o ./nupkg`, also produced by the release workflow)
 /nupkg/
 *.nupkg
+# Written by scripts/third_party_notices.py right before packing
+THIRD-PARTY-NOTICES
 
 # Benchmarks and datasets
 datasets/

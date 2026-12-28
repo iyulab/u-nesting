@@ -49,4 +49,15 @@ XML
 
 cp "$PROGRAM" Program.cs
 dotnet add package "$PACKAGE" --version "$VERSION" --source "$NUPKG_DIR" >/dev/null
+
+# The native library links third-party crates: whoever ships the package needs their
+# notices, and finds them only in the package.
+CONTENT="$NUGET_PACKAGES/$(echo "$PACKAGE" | tr '[:upper:]' '[:lower:]')/$VERSION"
+for file in LICENSE THIRD-PARTY-NOTICES; do
+  if [ ! -s "$CONTENT/$file" ]; then
+    echo "::error::$PACKAGE $VERSION does not carry $file" >&2
+    exit 1
+  fi
+done
+
 dotnet run --configuration Release

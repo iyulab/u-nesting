@@ -165,6 +165,13 @@ jobs:
             fi
           done
 
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+
+      - name: Write third-party notices
+        run: python3 scripts/third_party_notices.py --manifest-path crates/ffi/Cargo.toml --targets-from .github/workflows/nuget-release.yml --output bindings/csharp/UNesting/THIRD-PARTY-NOTICES
+
       - name: Pack NuGet
         run: |
           dotnet pack ${{ env.CSPROJ_PATH }} -c Release -o ./nupkg

@@ -88,6 +88,17 @@ jobs:
           fs.writeFileSync("pkg/package.json", JSON.stringify(p, null, 2) + "\n");
           EOF
 
+      # npm packs README and LICENSE on its own, any other file only when `files` names it.
+      - name: Write third-party notices
+        run: |
+          python3 scripts/third_party_notices.py --manifest-path crates/wasm/Cargo.toml --targets wasm32-unknown-unknown --output crates/wasm/pkg/THIRD-PARTY-NOTICES
+          cp LICENSE crates/wasm/pkg/
+          node -e 'const fs = require("fs"), f = "crates/wasm/pkg/package.json", p = JSON.parse(fs.readFileSync(f, "utf8")); p.files.push("THIRD-PARTY-NOTICES"); fs.writeFileSync(f, JSON.stringify(p, null, 2) + "\n")'
+          (cd crates/wasm/pkg && npm pack --dry-run --json) > "$RUNNER_TEMP/packed.json"
+          for file in LICENSE THIRD-PARTY-NOTICES; do
+            grep -q "\"path\": \"$file\"" "$RUNNER_TEMP/packed.json" || { echo "::error::the npm package would not carry $file"; exit 1; }
+          done
+
       - name: Node smoke test (CJS require + ESM import)
         run: |
           PKG_NAME=$(node -p "require('./crates/wasm/pkg/package.json').name")
