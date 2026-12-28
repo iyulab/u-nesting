@@ -21,6 +21,8 @@ U-Nesting provides domain-agnostic spatial optimization algorithms for 2D nestin
 - **Genetic Algorithm** - Metaheuristic optimization for complex layouts
 - **NFP/NFR Computation** - Precise collision-free placement
 
+Background article: [Where parts go on a sheet and boxes in a container](https://research.iyulab.com/en/technology/u-nesting/) ([한국어](https://research.iyulab.com/technology/u-nesting/))
+
 ### Design Philosophy
 
 U-Nesting is a **pure computation engine** with no domain-specific logic. Industry context (manufacturing, textile, logistics, etc.) is determined by consuming applications.
