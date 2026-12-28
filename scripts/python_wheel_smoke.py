@@ -15,6 +15,7 @@ import contextlib
 import io
 import re
 import sys
+from importlib.metadata import distribution
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent.parent / "crates" / "python"
@@ -35,6 +36,21 @@ def check_stub_exports(exported) -> None:
             f"{STUB.name} and the package disagree: only in the stub "
             f"{sorted(declared - exported)}, only in the package {sorted(exported - declared)}"
         )
+
+
+def check_licence_files() -> None:
+    """The installed wheel carries its licence and the notices of what it links."""
+    files = {
+        f.name: f.read_text(encoding="utf-8")
+        for f in distribution("u-nesting").files or []
+        if ".dist-info/licenses/" in f.as_posix()
+    }
+    if "MIT License" not in files.get("LICENSE", ""):
+        raise AssertionError(f"the wheel does not carry its LICENSE: {sorted(files)}")
+    notices = files.get("THIRD-PARTY-NOTICES", "")
+    for linked in ("pyo3 ", "The Rust standard library"):
+        if linked not in notices:
+            raise AssertionError(f"THIRD-PARTY-NOTICES of the wheel does not name {linked!r}")
 
 
 def run_readme_examples() -> int:
@@ -74,6 +90,8 @@ def main() -> int:
         raise AssertionError("version() returned an empty string")
     if not strategies:
         raise AssertionError("available_strategies() returned an empty list")
+
+    check_licence_files()
 
     # The package re-exports the native module's functions by name; one that is
     # left out is documented but not callable as `u_nesting.<name>`.

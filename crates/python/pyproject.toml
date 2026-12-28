@@ -1,5 +1,5 @@
 [build-system]
-requires = ["maturin>=1.4,<2.0"]
+requires = ["maturin>=1.9,<2.0"]
 build-backend = "maturin"
 
 [project]
@@ -9,7 +9,9 @@ name = "u-nesting"
 dynamic = ["version"]
 description = "2D/3D spatial optimization engine for nesting and bin packing"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+# The second is written by scripts/third_party_notices.py right before the wheel is built.
+license-files = ["LICENSE", "THIRD-PARTY-NOTICES"]
 requires-python = ">=3.9"
 authors = [
     { name = "iyulab" }
@@ -20,7 +22,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "Intended Audience :: Manufacturing",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",
