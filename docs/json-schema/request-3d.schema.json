@@ -103,7 +103,7 @@
         "strategy": {
           "type": "string",
           "description": "Optimization strategy",
-          "enum": ["blf", "bottomleftfill", "ga", "genetic", "geneticalgorithm", "brkga", "sa", "simulatedannealing", "ep", "extremepoint"],
+          "enum": ["blf", "bottomleftfill", "ga", "genetic", "geneticalgorithm", "brkga", "sa", "simulatedannealing", "ep", "extremepoint", "block", "blockbuilding"],
           "default": "blf"
         },
         "spacing": {
@@ -143,12 +143,12 @@
         },
         "max_iterations": {
           "type": "integer",
-          "description": "Iteration budget for SA, GDRR and ALNS, run as given; a seeded run that ends on it rather than on the time limit is reproduced exactly. Omitted, each strategy uses the budget it is tuned for: 10000 for SA in 3D. Refused (invalid_option) under any other strategy.",
+          "description": "Iteration budget for SA and block building (one iteration is one fill), run as given; a seeded run that ends on it rather than on the time limit is reproduced exactly. Omitted, each strategy uses the budget it is tuned for: 10000 for either. Refused (invalid_option) under any other strategy.",
           "minimum": 1
         },
         "stagnation_limit": {
           "type": "integer",
-          "description": "How long GA, BRKGA (generations) or SA (iterations) may go without a better layout before the search stops. 0 never stops for a stall: GA and BRKGA run on to their generation budget, SA restarts from its best layout each time it has cooled. Omitted, GA and BRKGA stop after 50 generations without improvement and SA when it has cooled. Refused (invalid_option) under any other strategy.",
+          "description": "How long GA, BRKGA (generations) or SA, block building (iterations) may go without a better layout before the search stops. 0 never stops for a stall: GA and BRKGA run on to their generation budget, SA restarts from its best layout each time it has cooled. Omitted, GA and BRKGA stop after 50 generations without improvement SA when it has cooled, and block building does not stop for a stall. Refused (invalid_option) under any other strategy.",
           "minimum": 0,
           "maximum": 4294967295
         },
@@ -168,7 +168,7 @@
         },
         "seed": {
           "type": "integer",
-          "description": "RNG seed for the stochastic strategies (GA, BRKGA, SA): the same request with the same seed returns the same packing when the run ends on its own budget rather than on time_limit_ms. Omit it to seed from entropy",
+          "description": "RNG seed for the stochastic strategies (GA, BRKGA, SA, block building): the same request with the same seed returns the same packing when the run ends on its own budget rather than on time_limit_ms. Omit it to seed from entropy",
           "minimum": 0,
           "maximum": 18446744073709551615
         }

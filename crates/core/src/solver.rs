@@ -31,6 +31,9 @@ pub enum Strategy {
     /// Overlap separation: shortens a layout and moves the pieces that then
     /// overlap apart (2D only).
     Separation,
+    /// Block building (3D only): grids of equal boxes set down in the largest
+    /// empty spaces, over many randomized fills.
+    BlockBuilding,
     /// MILP-based exact solver (small instances, optimal solution).
     MilpExact,
     /// Hybrid: Try exact first, fallback to heuristic on timeout.
@@ -92,7 +95,7 @@ pub fn offered_names(dimension: Dimension) -> String {
 
 impl Strategy {
     /// Every strategy, in the order of [`Strategy::NAMES`].
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::BottomLeftFill,
         Self::NfpGuided,
         Self::GeneticAlgorithm,
@@ -102,6 +105,7 @@ impl Strategy {
         Self::Gdrr,
         Self::Alns,
         Self::Separation,
+        Self::BlockBuilding,
         Self::MilpExact,
         Self::HybridExact,
     ];
@@ -116,19 +120,25 @@ impl Strategy {
     }
 
     /// Whether `dimension` offers this strategy in this build. 2D nesting
-    /// offers every strategy but extreme point; the exact strategies only in a
-    /// build with the `milp` feature. 3D packing offers bottom-left (layer)
-    /// fill, extreme point and the three population/annealing searches.
+    /// offers every strategy but extreme point and block building; the exact
+    /// strategies only in a build with the `milp` feature. 3D packing offers
+    /// bottom-left (layer) fill, extreme point, block building and the three
+    /// population/annealing searches.
     pub fn is_offered(self, dimension: Dimension) -> bool {
         use Strategy::*;
         match dimension {
             Dimension::TwoD => {
-                self != ExtremePoint
+                !matches!(self, ExtremePoint | BlockBuilding)
                     && (cfg!(feature = "milp") || !matches!(self, MilpExact | HybridExact))
             }
             Dimension::ThreeD => matches!(
                 self,
-                BottomLeftFill | ExtremePoint | GeneticAlgorithm | Brkga | SimulatedAnnealing
+                BottomLeftFill
+                    | ExtremePoint
+                    | BlockBuilding
+                    | GeneticAlgorithm
+                    | Brkga
+                    | SimulatedAnnealing
             ),
         }
     }
@@ -166,12 +176,12 @@ impl Strategy {
     /// - `crossover_rate`, `mutation_rate`: the genetic algorithm.
     /// - `population_size`, `max_generations`: the two population searches.
     /// - `max_iterations`: the single-solution searches (SA, GDRR, ALNS,
-    ///   separation, and the hybrid's ALNS fallback).
+    ///   separation, block building, and the hybrid's ALNS fallback).
     /// - `seed`: the stochastic searches (and the hybrid's ALNS fallback).
     /// - `target_utilization`: the searches that stop on a target (GA, BRKGA,
     ///   SA, separation).
     /// - `stagnation_limit`: the searches that end on a stall (GA, BRKGA) and
-    ///   SA and separation, which can start their scale again.
+    ///   SA, separation and block building, which run on without one.
     ///
     /// A name outside [`SETTINGS`] is read by nothing.
     pub fn reads_setting(self, dimension: Dimension, setting: &str) -> bool {
@@ -183,7 +193,7 @@ impl Strategy {
             "population_size" | "max_generations" => matches!(self, GeneticAlgorithm | Brkga),
             "max_iterations" => matches!(
                 self,
-                SimulatedAnnealing | Gdrr | Alns | Separation | HybridExact
+                SimulatedAnnealing | Gdrr | Alns | Separation | BlockBuilding | HybridExact
             ),
             "seed" => matches!(
                 self,
@@ -193,14 +203,17 @@ impl Strategy {
                     | Gdrr
                     | Alns
                     | Separation
+                    | BlockBuilding
                     | HybridExact
             ),
-            "target_utilization" | "stagnation_limit" => {
-                matches!(
-                    self,
-                    GeneticAlgorithm | Brkga | SimulatedAnnealing | Separation
-                )
-            }
+            "target_utilization" => matches!(
+                self,
+                GeneticAlgorithm | Brkga | SimulatedAnnealing | Separation
+            ),
+            "stagnation_limit" => matches!(
+                self,
+                GeneticAlgorithm | Brkga | SimulatedAnnealing | Separation | BlockBuilding
+            ),
             _ => false,
         }
     }
@@ -226,7 +239,7 @@ impl Strategy {
     /// The short name of each strategy -- what a refusal of an unknown name
     /// lists as expected. [`Strategy::parse`] reads these and the longer
     /// forms in [`Strategy::SPELLINGS`].
-    pub const NAMES: [&'static str; 11] = [
+    pub const NAMES: [&'static str; 12] = [
         "blf",
         "nfp",
         "ga",
@@ -236,13 +249,14 @@ impl Strategy {
         "gdrr",
         "alns",
         "separation",
+        "block",
         "milpexact",
         "hybridexact",
     ];
 
     /// Every spelling [`Strategy::parse`] reads, with the strategy it names:
     /// the [`Strategy::NAMES`] and their longer forms.
-    pub const SPELLINGS: [(&'static str, Self); 19] = [
+    pub const SPELLINGS: [(&'static str, Self); 21] = [
         ("blf", Self::BottomLeftFill),
         ("bottomleftfill", Self::BottomLeftFill),
         ("nfp", Self::NfpGuided),
@@ -258,6 +272,8 @@ impl Strategy {
         ("gdrr", Self::Gdrr),
         ("alns", Self::Alns),
         ("separation", Self::Separation),
+        ("block", Self::BlockBuilding),
+        ("blockbuilding", Self::BlockBuilding),
         ("milpexact", Self::MilpExact),
         ("exact", Self::MilpExact),
         ("hybridexact", Self::HybridExact),
@@ -325,10 +341,10 @@ pub struct Config {
     pub max_generations: Option<u32>,
 
     /// Iteration budget for the single-solution searches (SA, GDRR, ALNS,
-    /// separation).
+    /// separation) and block building, whose iteration is one fill.
     ///
     /// `None` runs each with the budget it is tuned for -- 2D SA 500, GDRR
-    /// and ALNS 1000, separation 10000, 3D SA 10000; `Some(n)` allows `n` iterations (at least
+    /// and ALNS 1000, separation 10000, 3D SA and block building 10000; `Some(n)` allows `n` iterations (at least
     /// one). A seeded run that ends on this budget, not on the clock, is
     /// reproduced exactly (see [`Config::seed`]). A run also ends on the time
     /// limit and on cancellation, SA when it has cooled, and separation
@@ -336,16 +352,17 @@ pub struct Config {
     pub max_iterations: Option<u64>,
 
     /// How long a search may go without a better layout before it stops
-    /// (GA, BRKGA: generations; SA, separation: iterations).
+    /// (GA, BRKGA: generations; SA, separation, block building: iterations).
     ///
     /// `None` keeps each strategy's own rule -- GA and BRKGA stop after 50
     /// generations without improvement, SA stops when it has cooled,
-    /// separation when its smallest step fails. `Some(0)`
+    /// separation when its smallest step fails, block building does not stop
+    /// for a stall. `Some(0)`
     /// never stops for a stall: GA and BRKGA run on to their generation
     /// budget, SA restarts from its best layout at its initial temperature
     /// each time it has cooled, separation goes back to its first step, until its iteration budget, the time limit or
     /// a cancellation ends the run. `Some(n)` stops after `n` generations (or
-    /// SA or separation iterations) without a better layout.
+    /// SA, separation or block building iterations) without a better layout.
     pub stagnation_limit: Option<u32>,
 
     /// Crossover rate for GA (0.0 - 1.0).
@@ -358,7 +375,7 @@ pub struct Config {
     pub elite_count: usize,
 
     /// Optional RNG seed for reproducible runs of the stochastic strategies
-    /// (GA, BRKGA, SA, GDRR, ALNS, separation). `None` seeds from system
+    /// (GA, BRKGA, SA, GDRR, ALNS, separation, block building). `None` seeds from system
     /// entropy (non-deterministic).
     ///
     /// A seeded run draws every random choice from the seed, so the same

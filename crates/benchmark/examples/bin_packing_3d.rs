@@ -17,6 +17,7 @@ fn main() {
     let strategy = match args[1].as_str() {
         "blf" => Strategy::BottomLeftFill,
         "ep" => Strategy::ExtremePoint,
+        "block" => Strategy::BlockBuilding,
         "ga" => Strategy::GeneticAlgorithm,
         "brkga" => Strategy::Brkga,
         "sa" => Strategy::SimulatedAnnealing,

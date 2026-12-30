@@ -366,7 +366,7 @@ pub struct ConfigRequest {
         feature = "tsify",
         tsify(
             optional,
-            type = "\"blf\" | \"nfp\" | \"ga\" | \"brkga\" | \"sa\" | \"ep\" | \"gdrr\" | \"alns\" | \"separation\" | \"milpexact\" | \"hybridexact\" | null"
+            type = "\"blf\" | \"nfp\" | \"ga\" | \"brkga\" | \"sa\" | \"ep\" | \"gdrr\" | \"alns\" | \"separation\" | \"block\" | \"milpexact\" | \"hybridexact\" | null"
         )
     )]
     pub strategy: Option<String>,
@@ -395,21 +395,21 @@ pub struct ConfigRequest {
     #[cfg_attr(feature = "tsify", tsify(optional, type = "number | null"))]
     pub max_generations: Option<i128>,
 
-    /// SA/GDRR/ALNS/separation iteration budget: a whole number, at least 1. Omitted,
+    /// SA/GDRR/ALNS/separation/block iteration budget: a whole number, at least 1. Omitted,
     /// each strategy uses the budget it is tuned for (see
     /// `Config::max_iterations`).
     #[serde(default, deserialize_with = "whole::optional")]
     #[cfg_attr(feature = "tsify", tsify(optional, type = "number | null"))]
     pub max_iterations: Option<i128>,
 
-    /// GA/BRKGA/SA/separation: how long the search may go without a better
+    /// GA/BRKGA/SA/separation/block: how long the search may go without a better
     /// layout before it stops -- generations (GA, BRKGA) or iterations (SA,
-    /// separation), a whole number from 0 to 4294967295. 0 never stops for a stall: GA and BRKGA run on to
+    /// separation, block), a whole number from 0 to 4294967295. 0 never stops for a stall: GA and BRKGA run on to
     /// their generation budget, SA restarts from its best layout each time it
     /// has cooled, separation goes back to its first step each time its smallest
     /// fails. Omitted: GA and BRKGA stop after 50 generations without
     /// improvement, SA when it has cooled, separation when its smallest step
-    /// fails (see `Config::stagnation_limit`).
+    /// fails, block not for a stall (see `Config::stagnation_limit`).
     #[serde(default, deserialize_with = "whole::optional")]
     #[cfg_attr(feature = "tsify", tsify(optional, type = "number | null"))]
     pub stagnation_limit: Option<i128>,
@@ -423,7 +423,7 @@ pub struct ConfigRequest {
     pub mutation_rate: Option<f64>,
 
     /// Optional RNG seed for reproducible stochastic runs (GA, BRKGA, SA,
-    /// GDRR, ALNS, separation): a whole number from 0 to 18446744073709551615. A seeded
+    /// GDRR, ALNS, separation, block): a whole number from 0 to 18446744073709551615. A seeded
     /// run that ends on its own budget, not on the time limit, is reproduced
     /// exactly (see `Config::seed`).
     #[serde(default, deserialize_with = "whole::optional")]
@@ -2031,7 +2031,7 @@ mod dto_strictness_tests {
         };
         assert_eq!(
             names(&catalog.three_d),
-            ["blf", "ga", "brkga", "sa", "ep"].map(String::from)
+            ["blf", "ga", "brkga", "sa", "ep", "block"].map(String::from)
         );
         assert!(names(&catalog.two_d).starts_with(
             &[
@@ -2762,6 +2762,7 @@ mod engine_card_tests {
             ("crates/d2/src/nfp_cm_solver.rs", "Instant::now"),
             ("crates/d2/src/sa_nesting.rs", "rand::rng()"),
             ("crates/d2/src/separation.rs", "make_rng"),
+            ("crates/d3/src/block_building.rs", "make_rng"),
             ("crates/d3/src/brkga_packing.rs", "rand::rng()"),
             ("crates/d3/src/ga_packing.rs", "rand::rng()"),
             ("crates/d3/src/sa_packing.rs", "rand::rng()"),

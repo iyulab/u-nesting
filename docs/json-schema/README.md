@@ -171,6 +171,7 @@ one panel per sheet. Default is `false` (single-sheet solve).
 |----------|-------|---------|-------------|
 | `blf` | Fast | Basic | Bottom-Left Fill (layer-based) |
 | `ep` | Fast | Good | Extreme Point heuristic |
+| `block` | Medium | High | Blocks of equal boxes, packing for volume |
 | `ga` | Slow | High | Genetic Algorithm |
 | `brkga` | Medium | High | Biased Random-Key GA |
 | `sa` | Medium | High | Simulated Annealing |

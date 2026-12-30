@@ -1829,6 +1829,8 @@ mod tests {
             ("gdrr", Strategy::Gdrr),
             ("alns", Strategy::Alns),
             ("separation", Strategy::Separation),
+            ("block", Strategy::BlockBuilding),
+            ("blockbuilding", Strategy::BlockBuilding),
             ("exact", Strategy::MilpExact),
         ];
 

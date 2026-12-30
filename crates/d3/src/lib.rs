@@ -8,7 +8,7 @@
 //! ## Features
 //!
 //! - Box geometry with 6-orientation support
-//! - Multiple placement strategies (Layer, GA, BRKGA, SA, Extreme Point)
+//! - Multiple placement strategies (Layer, Extreme Point, Block Building, GA, BRKGA, SA)
 //! - Mass and stacking constraints
 //! - Configurable orientation constraints (Any, Upright, Fixed)
 //! - Spatial indexing for fast collision queries
@@ -71,6 +71,7 @@
 //!     .with_max_mass(100.0);
 //! ```
 
+mod block_building;
 pub mod boundary;
 pub mod brkga_packing;
 pub mod check;

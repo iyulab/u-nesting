@@ -7,9 +7,10 @@ use std::sync::Arc;
 
 use u_nesting_d3::{Boundary3D, Config, Geometry3D, Packer3D, Solver, StopReason, Strategy};
 
-const STRATEGIES: [Strategy; 5] = [
+const STRATEGIES: [Strategy; 6] = [
     Strategy::BottomLeftFill,
     Strategy::ExtremePoint,
+    Strategy::BlockBuilding,
     Strategy::GeneticAlgorithm,
     Strategy::Brkga,
     Strategy::SimulatedAnnealing,
@@ -21,6 +22,7 @@ fn own_phase(strategy: Strategy) -> &'static str {
     match strategy {
         Strategy::BottomLeftFill => "Layer Packing",
         Strategy::ExtremePoint => "Extreme Point",
+        Strategy::BlockBuilding => "Block Building",
         Strategy::GeneticAlgorithm => "Genetic Algorithm",
         Strategy::Brkga => "BRKGA",
         Strategy::SimulatedAnnealing => "Simulated Annealing",

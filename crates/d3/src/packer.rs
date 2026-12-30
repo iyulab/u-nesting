@@ -1,5 +1,6 @@
 //! 3D bin packing solver.
 
+use crate::block_building::run_block_building;
 use crate::boundary::Boundary3D;
 use crate::brkga_packing::run_brkga_packing;
 use crate::extreme_point::{run_ep_packing, ExtremePointSet, PlacedBox as ExtremePointBox};
@@ -62,6 +63,7 @@ impl Packer3D {
         match self.config.strategy {
             Strategy::BottomLeftFill => Ok(self.layer_fill(geometries, boundary, progress)),
             Strategy::ExtremePoint => self.extreme_point(geometries, boundary, progress),
+            Strategy::BlockBuilding => Ok(self.block_building(geometries, boundary, progress)),
             Strategy::GeneticAlgorithm => self.genetic_algorithm(geometries, boundary, progress),
             Strategy::Brkga => self.brkga(geometries, boundary, progress),
             Strategy::SimulatedAnnealing => {
@@ -575,6 +577,47 @@ impl Packer3D {
             progress,
         )?;
         Ok(self.not_worse_than_fills(result, geometries, boundary, fill))
+    }
+
+    /// Block building: grids of equal boxes in the largest empty spaces, over
+    /// many randomized fills, packing for volume.
+    fn block_building(
+        &self,
+        geometries: &[Geometry3D],
+        boundary: &Boundary3D,
+        progress: Option<&ProgressCallback>,
+    ) -> SolveResult<f64> {
+        let start = Timer::now();
+        let total: usize = geometries.iter().map(|g| g.quantity()).sum();
+        let narrow = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
+        let report = |fills: u64, budget: u64, boxes: usize, utilization: f64, running: bool| {
+            if let Some(callback) = progress {
+                let info = ProgressInfo::new()
+                    .with_iteration(narrow(fills), narrow(budget))
+                    .with_items(boxes, total)
+                    .with_utilization(utilization)
+                    .with_elapsed(start.elapsed_ms())
+                    .with_phase("Block Building");
+                callback(if running { info } else { info.finished() });
+            }
+        };
+        let mut budget = 0;
+        let mut result = run_block_building(geometries, boundary, &self.config, |state| {
+            if let Some(s) = state {
+                budget = s.budget;
+                report(s.fills, s.budget, s.boxes, s.utilization, true);
+            }
+            self.stop_requested(&start)
+        });
+        result.computation_time_ms = start.elapsed_ms();
+        report(
+            result.iterations.unwrap_or(0),
+            budget,
+            result.placements.len(),
+            result.utilization,
+            false,
+        );
+        result
     }
 
     /// Extreme Point heuristic-based packing.

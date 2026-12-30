@@ -236,7 +236,7 @@ impl Nester2D {
     /// Runs the configured strategy, reporting to `progress`: a fill per piece
     /// placed, a search per generation or iteration (and its greedy start per
     /// piece). The run is the same with or without a callback. A strategy 2D
-    /// nesting does not provide (`ExtremePoint` is 3D only; the exact solvers
+    /// nesting does not provide (`ExtremePoint` and `BlockBuilding` are 3D only; the exact solvers
     /// need the `milp` feature) is refused rather than replaced by another.
     fn run_strategy_reporting(
         &self,
@@ -260,7 +260,7 @@ impl Nester2D {
             #[cfg(feature = "milp")]
             Strategy::HybridExact => self.hybrid_exact(geometries, boundary),
             // Refused by `validate` before any strategy runs.
-            Strategy::ExtremePoint => Err(self.unoffered_strategy()),
+            Strategy::ExtremePoint | Strategy::BlockBuilding => Err(self.unoffered_strategy()),
             #[cfg(not(feature = "milp"))]
             Strategy::MilpExact | Strategy::HybridExact => Err(self.unoffered_strategy()),
         }
@@ -1325,7 +1325,7 @@ impl Nester2D {
     /// The refusal of a strategy 2D nesting does not offer in this build.
     fn unoffered_strategy(&self) -> Error {
         let strategy = self.config.strategy;
-        let why = if strategy == Strategy::ExtremePoint {
+        let why = if strategy.is_offered(Dimension::ThreeD) {
             "is 3D only".to_string()
         } else {
             "needs the `milp` feature, which this build does not have".to_string()

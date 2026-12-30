@@ -180,6 +180,7 @@ u-nesting/
 │   ├── boundary.rs   # 3D boundary definitions
 │   ├── packer.rs     # Packer3D: placement and search strategies
 │   ├── extreme_point.rs
+│   ├── block_building.rs # Blocks of equal boxes in the largest empty spaces
 │   └── physics.rs, stability.rs  # Gravity, stability
 │
 ├── cutting/          # Cutting path optimization for a 2D layout
@@ -238,6 +239,7 @@ not covered here):
 | Algorithm | Description |
 |-----------|-------------|
 | **Extreme Point** (`ep`) | Placement at extreme points |
+| **Block Building** (`block`) | Blocks of equal boxes in the largest empty spaces, over many fills; packs for volume |
 | **Layer Packing** (`blf`) | Layer-based bottom-up placement |
 | **Genetic Algorithm** (`ga`) | Sequence and orientation optimization |
 | **BRKGA** (`brkga`) | Random-key encoding with elite inheritance |
@@ -401,6 +403,36 @@ to 14 s of the 30 on average. Every layout was checked by a separate script
 The instances are not in this repository; `bench-runner run -d MARQUES -i marques
 -s separation -t 30` (`crates/benchmark`) downloads one and runs it.
 
+### Loading one container
+
+70 of the container loading problems of Bischoff and Ratcliff (1995), from the
+OR-Library (`thpack1` to `thpack7`, the first ten of each): one container, 3 to
+20 kinds of box, more or less a full load. The figure is the mean share of the
+container's volume filled, with 5 s for each problem:
+
+| Strategy | Filled | with `stability` |
+|----------|--------|------------------|
+| `block` | 92.9 % | 92.7 % |
+| `ep` | 81.5 % | 78.2 % |
+| `brkga` | 73.0 % | |
+| `ga` | 72.0 % | |
+| `sa` | 69.6 % | |
+| `blf` | 56.1 % | |
+
+`block` filled more than every other strategy in each of the seven files. `ep` and
+`blf` are single passes and took less than 0.1 s. `ga`, `brkga` and `sa` pack for the
+number of boxes, not for volume.
+
+The problems say of each side of a box whether it may stand upright. The packer
+knows any, upright or fixed, so a box with only some sides allowed was held
+upright. The packings are valid for the problems, but the figures are not
+comparable with published ones, which use the wider choice.
+
+Conditions: December 2026, development version after 0.31.0, AMD Ryzen 5 3500U,
+Windows 11, one thread per run, four runs at a time, one run per problem (seed 1).
+Every packing passed `check_packing`. `cargo run --release -p u-nesting-benchmark
+--example container_loading` runs a file.
+
 ### Bin packing in 3D
 
 The 240 instances of Martello, Pisinger and Vigo's 3D bin packing problem that
@@ -415,6 +447,7 @@ better:
 | GLS, 1000 s | 730.2 | |
 | PackingSolver, 10 s, same machine | 735.7 | +0.8 % |
 | C-EPBFD, constructive | 743.4 | +1.8 % |
+| `block` | 753.4 | +3.2 % |
 | `ep` | 757.8 | +3.8 % |
 | MPV, 1000 s | 769.9 | +5.4 % |
 | `brkga` | 850.8 | +16.5 % |
@@ -437,13 +470,15 @@ not compared box by box with that generator's output.
 
 A call packs one container, so the bins were filled one after another, each with
 the boxes the last one left. Use `ep` for that; it took 7 ms per instance on
-average. The searches (`ga`, `brkga`, `sa`) are made for one container: they put
+average. `block` took 4.8 s to save 0.6 % of the bins: fewer than `ep` on 78
+instances, as many on 113, more on 49. The searches (`ga`, `brkga`, `sa`) are made for one container: they put
 the number of boxes first, not the bins the rest will need.
 With `gravity` `ep` needs 755.2 bins, with `stability` 764.2.
 
 Conditions: December 2026, development version of 0.31.0, AMD Ryzen 5 3500U, Windows 11,
 one thread per run, five runs at a time, one run per instance and strategy, at
-most 10 s for an instance. Every packing was checked by a separate script (each
+most 10 s for an instance (`block`: three days later, the version after 0.31.0, four
+runs at a time). Every packing was checked by a separate script (each
 box once, inside the bin, no overlap, support where asked); none failed.
 PackingSolver is its Windows release build of 26 December 2026, each run held to
 one core and five at a time, with `--reduce false --use-tree-search true

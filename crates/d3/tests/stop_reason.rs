@@ -9,7 +9,11 @@ use u_nesting_d3::{Boundary3D, Config, Geometry3D, Packer3D, Solver, StopReason,
 fn a_fill_that_tries_every_box_has_completed() {
     let boxes = [Geometry3D::new("box", 2.0, 2.0, 2.0).with_quantity(8)];
     let container = Boundary3D::new(10.0, 10.0, 10.0);
-    for strategy in [Strategy::BottomLeftFill, Strategy::ExtremePoint] {
+    for strategy in [
+        Strategy::BottomLeftFill,
+        Strategy::ExtremePoint,
+        Strategy::BlockBuilding,
+    ] {
         let result = Packer3D::new(Config::default().with_strategy(strategy))
             .solve(&boxes, &container)
             .expect("solved");
@@ -35,7 +39,11 @@ fn a_fill_cut_short_by_the_time_limit_keeps_what_it_packed() {
         .collect();
     let total = 6 * 400;
     let container = Boundary3D::new(60.0, 60.0, 60.0);
-    for strategy in [Strategy::BottomLeftFill, Strategy::ExtremePoint] {
+    for strategy in [
+        Strategy::BottomLeftFill,
+        Strategy::ExtremePoint,
+        Strategy::BlockBuilding,
+    ] {
         let result = Packer3D::new(Config::default().with_strategy(strategy).with_time_limit(1))
             .solve(&boxes, &container)
             .expect("solved");

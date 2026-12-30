@@ -27,6 +27,7 @@
 //! | `Brkga` | Medium | High | Biased Random-Key GA |
 //! | `SimulatedAnnealing` | Medium | High | Temperature-based optimization |
 //! | `ExtremePoint` | Fast | Good | EP heuristic (3D only) |
+//! | `BlockBuilding` | Medium | High | Grids of equal boxes in the largest empty spaces (3D only) |
 //!
 //! ## Configuration
 //!

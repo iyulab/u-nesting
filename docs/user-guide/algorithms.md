@@ -13,6 +13,7 @@ refused, not ignored. What a request cannot set is fixed, and named here.
 | `blf` | ✓ | ✓ | Quick estimates, simple shapes |
 | `nfp` | ✓ | - | Complex polygons, high quality |
 | `ep` | - | ✓ | 3D packing, good default |
+| `block` | - | ✓ | Filling one container, many equal boxes |
 | `ga` | ✓ | ✓ | Optimization, diverse solutions |
 | `brkga` | ✓ | ✓ | Best quality, production use |
 | `sa` | ✓ | ✓ | Global optimization |
@@ -112,6 +113,27 @@ result = u_nesting.solve_2d(parts, sheet, config={"strategy": "nfp"})
 
 ```python
 result = u_nesting.solve_3d(boxes, container, config={"strategy": "ep"})
+```
+
+### Block Building
+
+**Strategy key**: `block`
+
+3D packing that sets equal boxes down together. The empty room of the container is kept as its largest empty boxes, which
+may overlap; each step puts a grid of copies of one box, in one orientation, into the one nearest a corner. The
+container is filled many times -- from empty, or after the first blocks of the best packing found -- and the best
+packing is the result (Parreño, Alvarez-Valdés, Tamarit & Oliveira 2008).
+
+**It packs for volume.** When not everything fits, it leaves out what fills the container least, where `ga`, `brkga`
+and `sa` leave out as few boxes as they can. The run ends once every box is packed, or on `max_iterations` (fills,
+10000 unless set), `stagnation_limit` or `time_limit_ms`.
+
+**When to use**:
+- Loading one container as full as possible
+- Many copies of a few boxes
+
+```python
+result = u_nesting.solve_3d(boxes, container, config={"strategy": "block", "time_limit_ms": 5000})
 ```
 
 ## Metaheuristic Algorithms

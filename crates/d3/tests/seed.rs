@@ -218,7 +218,7 @@ fn no_search_packs_less_than_the_simple_fill() {
             .solve(&pieces, &boundary)
             .expect("solve");
         assert_eq!(fill.placements.len(), total, "{name}: the fill itself");
-        for strategy in SEARCHES {
+        for strategy in SEARCHES.into_iter().chain([Strategy::BlockBuilding]) {
             for seed in 0..40 {
                 let config = Config::default()
                     .with_strategy(strategy)

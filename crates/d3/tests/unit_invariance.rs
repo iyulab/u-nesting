@@ -44,6 +44,7 @@ fn every_strategy_packs_the_same_in_any_unit() {
     for strategy in [
         Strategy::BottomLeftFill,
         Strategy::ExtremePoint,
+        Strategy::BlockBuilding,
         Strategy::GeneticAlgorithm,
         Strategy::Brkga,
         Strategy::SimulatedAnnealing,

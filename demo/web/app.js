@@ -32,7 +32,7 @@ function call(mode, request) {
 // a naive baseline with many unplaced parts (users can still pick BLF for the baseline).
 const VALID = {
   '2d': ['nfp', 'blf', 'ga', 'brkga', 'sa', 'gdrr', 'alns', 'separation'],
-  '3d': ['blf', 'ep', 'ga', 'brkga', 'sa'],
+  '3d': ['blf', 'ep', 'block', 'ga', 'brkga', 'sa'],
 };
 
 // --- DOM refs ---

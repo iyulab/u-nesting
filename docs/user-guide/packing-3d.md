@@ -111,20 +111,20 @@ reported as `unsupported`.
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `strategy` | string | `"blf"` | `blf` (layer packing), `ep`, `ga`, `brkga` or `sa` |
+| `strategy` | string | `"blf"` | `blf` (layer packing), `ep`, `block`, `ga`, `brkga` or `sa` |
 | `spacing` | number | 0 | Minimum distance between boxes, at least 0. With `gravity` or `stability` it is kept between boxes side by side; a box stands directly on the one below it |
 | `margin` | number | 0 | Offset from the container walls and floor, at least 0 |
 | `time_limit_ms` | integer | 30000 | Maximum solving time, at least 0 (0 = no limit) |
 | `target_utilization` | number | none | `ga`, `brkga`, `sa`: stop once every box is packed at this utilization or more, in [0, 1] |
 | `population_size` | integer | 100 (`ga`), 50 (`brkga`) | GA/BRKGA population, at least 2; a value you set is run as given |
 | `max_generations` | integer | 500 (`ga`), 100 (`brkga`) | GA/BRKGA generation budget, at least 0; a value you set is run as given |
-| `max_iterations` | integer | 10000 (`sa`) | SA iteration budget, at least 1; a seeded run that ends on it rather than on the time limit is reproduced exactly |
-| `stagnation_limit` | integer | 50 (`ga`, `brkga`), none (`sa` stops when it has cooled) | Generations (`ga`, `brkga`) or iterations (`sa`) without a better layout before the search stops, 0 to 4294967295; 0 never stops for a stall -- `ga`/`brkga` run on to their generation budget, `sa` restarts from its best packing each time it has cooled |
+| `max_iterations` | integer | 10000 (`sa`, `block`) | SA iterations or `block` fills, at least 1; a seeded run that ends on it rather than on the time limit is reproduced exactly |
+| `stagnation_limit` | integer | 50 (`ga`, `brkga`), none (`sa` stops when it has cooled, `block` not for a stall) | Generations (`ga`, `brkga`) or iterations (`sa`, `block`) without a better layout before the search stops, 0 to 4294967295; 0 never stops for a stall -- `ga`/`brkga` run on to their generation budget, `sa` restarts from its best packing each time it has cooled |
 | `crossover_rate` | number | 0.85 | GA crossover probability, in [0, 1] |
 | `mutation_rate` | number | 0.05 | GA mutation probability, in [0, 1] |
 
 A setting that only some strategies read (`target_utilization`, `population_size`, `max_generations`, `max_iterations`, `stagnation_limit`, `crossover_rate`, `mutation_rate`, `seed`) is refused as `invalid_option` when the request's strategy does not read it, with the strategies that do in the message -- it is not accepted and ignored.
-| `seed` | integer | none | RNG seed of `ga`, `brkga`, `sa`: the same request and seed give the same packing when the run ends on its own budget, not on `time_limit_ms` |
+| `seed` | integer | none | RNG seed of `ga`, `brkga`, `sa`, `block`: the same request and seed give the same packing when the run ends on its own budget, not on `time_limit_ms` |
 
 `multi_sheet` is a 2D setting: a 3D request with it is refused (`invalid_option`,
 `config.multi_sheet`). Gravity and stability belong to the `boundary`, not the

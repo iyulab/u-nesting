@@ -173,7 +173,7 @@
     },
     {
       "id": "solve_3d",
-      "summary": "Packs boxes into a container by the chosen strategy (a layer fill, extreme points, or a GA, BRKGA or SA search), with orientations, spacing, margins, a mass limit and support under gravity, and reports the placements, the boxes left unplaced, the utilization and why the run stopped.",
+      "summary": "Packs boxes into a container by the chosen strategy (a layer fill, extreme points, block building, or a GA, BRKGA or SA search), with orientations, spacing, margins, a mass limit and support under gravity, and reports the placements, the boxes left unplaced, the utilization and why the run stopped.",
       "input": {
         "schema": "docs/json-schema/request-3d.schema.json"
       },
@@ -206,7 +206,7 @@
         "network": "none",
         "clock": "deadline",
         "randomness": "unseeded",
-        "note": "The searches (ga, brkga, sa) draw from config.seed when it is given and from fresh entropy when it is not; blf and ep use no randomness."
+        "note": "The searches (ga, brkga, sa, block) draw from config.seed when it is given and from fresh entropy when it is not; blf and ep use no randomness."
       },
       "determinism": {
         "kind": "nondeterministic",
@@ -225,6 +225,13 @@
             "randomness": "seeded",
             "clock": "none",
             "test": "crates/d3/tests/seed.rs::the_same_seed_gives_the_same_packing"
+          },
+          {
+            "when": "strategy block given config.seed, with time_limit_ms 0: it ends when every box is packed or on its budget of fills",
+            "kind": "seeded",
+            "randomness": "seeded",
+            "clock": "none",
+            "test": "crates/d3/tests/block_building.rs::more_fills_never_pack_less_and_a_seed_repeats_its_packing"
           },
           {
             "when": "strategy blf or ep, with a time limit (time_limit_ms above 0)",

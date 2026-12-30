@@ -10,6 +10,8 @@ public enum Strategy3D
     [JsonStringEnumMemberName("blf")] BottomLeftFill,
     /// <summary>Extreme-point heuristic.</summary>
     [JsonStringEnumMemberName("ep")] ExtremePoint,
+    /// <summary>Blocks of equal boxes set down in the largest empty spaces, over many fills: packs for volume.</summary>
+    [JsonStringEnumMemberName("block")] BlockBuilding,
     /// <summary>Genetic algorithm over packing order and orientation.</summary>
     [JsonStringEnumMemberName("ga")] GeneticAlgorithm,
     /// <summary>Biased random-key genetic algorithm.</summary>

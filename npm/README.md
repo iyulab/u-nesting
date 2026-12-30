@@ -240,9 +240,9 @@ interface Request2D {
     population_size?: number;          // GA/BRKGA population, >= 2, run as given
                                        //   (omitted: 30, what the 2D searches are tuned for)
     max_generations?: number;          // GA/BRKGA generation budget, >= 0, run as given
-    max_iterations?: number;           // SA/GDRR/ALNS/separation iteration budget, >= 1, run as given
-                                       //   (omitted: 500 for sa, 1000 for gdrr and alns, 10000 for separation)
-    stagnation_limit?: number;         // GA/BRKGA generations or SA/separation iterations without a better
+    max_iterations?: number;           // SA/GDRR/ALNS/separation/block iteration budget, >= 1, run as given
+                                       //   (omitted: 500 for sa, 1000 for gdrr and alns, 10000 for separation and block)
+    stagnation_limit?: number;         // GA/BRKGA generations or SA/separation/block iterations without a better
                                        //   layout before the search stops; 0 = never. Default: GA/BRKGA 50,
                                        //   SA until cooled, separation until its smallest step fails
     crossover_rate?: number;           // GA crossover rate (default: 0.85)
@@ -250,7 +250,7 @@ interface Request2D {
     time_limit_ms?: number;            // Time limit in ms for the whole solve (default 30000; 0 = none:
                                        //   a search then runs to its own budget)
     target_utilization?: number;       // Stop early if reached
-    seed?: number;                     // RNG seed of ga, brkga, sa, gdrr, alns, separation (see below)
+    seed?: number;                     // RNG seed of ga, brkga, sa, gdrr, alns, separation, block (see below)
     multi_sheet?: boolean;             // Spill overflow onto extra sheets (default: false; not separation)
   };
 }
@@ -406,6 +406,7 @@ Declared as `StrategyCatalog` — `{ "2d": StrategyInfo[]; "3d": StrategyInfo[] 
 |----------|-------------|
 | `blf` | Bottom-Left Fill |
 | `ep` | Extreme Point |
+| `block` | Blocks of equal boxes in the largest empty spaces; packs for volume, not for the number of boxes |
 | `ga` | Genetic Algorithm |
 | `brkga` | Biased Random-Key GA |
 | `sa` | Simulated Annealing |

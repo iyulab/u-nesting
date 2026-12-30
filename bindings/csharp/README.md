@@ -193,7 +193,8 @@ foreach (var v in check.Violations)
 | Strategy | Description |
 |----------|-------------|
 | `BottomLeftFill` | Layer-by-layer bottom-left fill (fast) — the default |
-| `ExtremePoint` | Extreme-point heuristic (high quality) |
+| `ExtremePoint` | Extreme-point heuristic (fast) |
+| `BlockBuilding` | Blocks of equal boxes in the largest empty spaces; packs for volume |
 | `GeneticAlgorithm` | Genetic algorithm |
 | `Brkga` | Biased random-key GA |
 | `SimulatedAnnealing` | Simulated annealing |

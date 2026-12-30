@@ -116,6 +116,7 @@
 //! | `brkga` | ✓ | ✓ | Biased Random-Key GA |
 //! | `sa` | ✓ | ✓ | Simulated Annealing |
 //! | `ep` | - | ✓ | Extreme Point heuristic |
+//! | `block` | - | ✓ | Blocks of equal boxes, packing for volume |
 //!
 //! ## C Example (with Progress Callback)
 //!

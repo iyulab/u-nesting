@@ -22,7 +22,7 @@ const { default: init, solve_2d, solve_3d, optimize_cutting_path, available_stra
 await init({ module_or_path: readFileSync(resolve(pkgDir, 'u_nesting_wasm_bg.wasm')) });
 
 const STRATEGIES_2D = ['blf', 'nfp', 'ga', 'brkga', 'sa', 'gdrr', 'alns', 'separation'];
-const STRATEGIES_3D = ['blf', 'ep', 'ga', 'brkga', 'sa'];
+const STRATEGIES_3D = ['blf', 'ep', 'block', 'ga', 'brkga', 'sa'];
 
 function req2d(strategy) {
   return ({

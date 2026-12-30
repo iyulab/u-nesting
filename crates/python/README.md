@@ -237,7 +237,7 @@ Solve a 3D bin packing problem.
   - `stability` (bool): Enable stability constraint
 - `config`: Same as solve_2d but `multi_sheet`, which is refused
   (`invalid_option`, `config.multi_sheet`: one container, no sheets), and:
-  - `strategy`: "blf", "ep", "ga", "brkga", "sa"
+  - `strategy`: "blf", "ep", "block", "ga", "brkga", "sa"
   - `population_size` / `max_generations` omitted: 100 / 500 for `ga`, 50 /
     100 for `brkga`
 
@@ -351,6 +351,7 @@ assert "parameter_out_of_range" in known
 | `blf` | Fast | Good | Large instances, quick results |
 | `nfp` | Medium | Better | 2D with complex shapes |
 | `ep` | Fast | Good | 3D bin packing |
+| `block` | Medium | Best | 3D, filling one container, many equal boxes |
 | `ga` | Slow | Best | Small instances, max quality |
 | `brkga` | Slow | Best | Complex constraints |
 | `sa` | Medium | Better | Balanced speed/quality |

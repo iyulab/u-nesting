@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The NuGet, npm and Python packages carry `LICENSE` and `THIRD-PARTY-NOTICES`: the crates compiled into the native libraries
   and the WebAssembly module, with their licence texts, taken from the build being packed.
 
+- A 3D strategy, `block` (Rust `Strategy::BlockBuilding`, .NET `Strategy3D.BlockBuilding`): it sets equal boxes down
+  together, a grid of them at a time, in the largest empty spaces of the container, and fills the container many times
+  (Parreño, Alvarez-Valdés, Tamarit & Oliveira 2008). It packs for volume, where `ga`, `brkga` and `sa` pack for the
+  number of boxes. It reads `time_limit_ms`, `seed`, `max_iterations` (10000 fills unless set) and `stagnation_limit`,
+  and keeps spacing, margin, orientations, the mass limit, gravity and stability.
+
 ### Changed
 
 - Requires u-metaheur 0.22.
