@@ -211,7 +211,8 @@ impl Schemas {
     }
 
     /// `engine-card.json` lists exactly these operations, each generated one
-    /// pointing at its two schemas in [`SCHEMA_FILE`].
+    /// pointing at its two schemas in [`SCHEMA_FILE`] and naming its arguments
+    /// in call order -- the order [`Schemas::check_exports`] holds to the source.
     pub fn check_card(&self) {
         let card: Value = serde_json::from_str(
             &std::fs::read_to_string(root().join("engine-card.json"))
@@ -238,6 +239,20 @@ impl Schemas {
             .collect();
         for op in listed {
             let id = op["id"].as_str().expect("an operation has an id");
+            // The order the function takes its arguments in, which the schema's
+            // object of names cannot say. Left out by an operation without
+            // arguments, and by one whose schema is its request itself.
+            let operations = self.operations.borrow();
+            let args = operations
+                .iter()
+                .find(|o| o.id == id && o.output.is_some())
+                .map(|o| o.args.iter().map(|a| a.name).collect::<Vec<_>>())
+                .filter(|names| !names.is_empty());
+            assert_eq!(
+                op["input"].get("arguments"),
+                args.map(|names| json!(names)).as_ref(),
+                "{id}.input.arguments is the call order"
+            );
             if by_hand.contains(&id) {
                 continue;
             }

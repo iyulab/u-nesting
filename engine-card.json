@@ -284,6 +284,7 @@
       "summary": "Whether a 2D layout keeps the problem it answers -- the solve_2d request and its response: every part inside the sheet and its margin, no overlap (by intersection area) or spacing breach, allowed rotations and flips, the sheets and copies used, and the parts reported unplaced; lists every rule broken. Its problem schema is generated from the request type both dimensions share, so it lists 3D-only settings too; solve_2d's own request schema is exact.",
       "input": {
         "schema": "schemas/wasm.schema.json#/$defs/check_2d.input",
+        "arguments": ["request"],
         "freshness_test": "crates/core/src/api_types.rs::engine_card_tests::the_schemas_are_generated_from_the_binding_types"
       },
       "output": {
@@ -332,6 +333,7 @@
       "summary": "Whether a 3D packing keeps the problem it answers -- the solve_3d request and its response: every box inside the container and its margin, no overlap or spacing breach, allowed orientations, one container, copies, the mass limit, support under gravity and stability, and the boxes reported unplaced; lists every rule broken.",
       "input": {
         "schema": "schemas/wasm.schema.json#/$defs/check_3d.input",
+        "arguments": ["request"],
         "freshness_test": "crates/core/src/api_types.rs::engine_card_tests::the_schemas_are_generated_from_the_binding_types"
       },
       "output": {
@@ -380,6 +382,7 @@
       "summary": "A cutting sequence for the parts a successful solve_2d placed: the order and direction of every contour (holes before the boundary around them, inner parts before outer ones), pierce points, rapid moves between them, and the contours it had to skip with the reason; the estimated time when speeds are given. A 2-opt pass improves the order until cutting_config.time_limit_ms (default 5000; 0 for none).",
       "input": {
         "schema": "schemas/wasm.schema.json#/$defs/optimize_cutting_path.input",
+        "arguments": ["request"],
         "freshness_test": "crates/core/src/api_types.rs::engine_card_tests::the_schemas_are_generated_from_the_binding_types"
       },
       "output": {

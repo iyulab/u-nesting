@@ -113,18 +113,47 @@ def check_file(root, ref, where, counter):
 
 
 def check_contract_schema(root, ref, where, counter):
+    """Return the schema the reference names, or None when it cannot be read as one."""
     path = check_file(root, ref, where, counter)
     if path is None:
-        return
+        return None
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         fail(where, f"'{ref}' is not JSON: {exc}")
-        return
+        return None
     if not isinstance(doc, dict):
         fail(where, f"'{ref}' is not a JSON Schema object")
-    elif "2020-12" not in str(doc.get("$schema", "")):
+        return None
+    if "2020-12" not in str(doc.get("$schema", "")):
         fail(where, f"'{ref}' does not declare JSON Schema draft 2020-12 in $schema")
+    # 'schemas/all.json#/$defs/f.input': one document may hold the schemas of many operations.
+    _, _, pointer = ref.partition("#")
+    if not pointer.startswith("/"):
+        return doc
+    try:
+        target = _resolve(doc, f"#{pointer}")
+    except (KeyError, TypeError):
+        target = None
+    if not isinstance(target, dict):
+        fail(where, f"'{ref}' points at no schema in the document")
+        return None
+    return target
+
+
+def check_arguments(arguments, schema_doc, where):
+    """The call order names every property of the input schema once. That the order is the one the
+    implementation takes is for the operation's contract_test: this script does not read signatures."""
+    for dup in sorted({a for a in arguments if arguments.count(a) > 1}):
+        fail(where, f"'{dup}' is listed twice")
+    props = schema_doc.get("properties")
+    if not isinstance(props, dict):
+        fail(where, "the input schema has no top-level 'properties' to name the arguments")
+        return
+    for name in sorted(set(arguments) - set(props)):
+        fail(where, f"'{name}' is not a property of the input schema")
+    for name in sorted(set(props) - set(arguments)):
+        fail(where, f"input schema property '{name}' has no place in the call order")
 
 
 # --- rules a schema does not express --------------------------------------------------------
@@ -137,11 +166,15 @@ FROM_CATALOG = object()
 _RANK = {"deterministic": 0, "seeded": 1, "host_dependent": 2, "time_bounded": 2, "nondeterministic": 3}
 
 
-def check_determinism(kind, rnd, clock, det, where, root, counters):
-    if kind == "deterministic" and (rnd != "none" or clock != "none"):
-        fail(where, "'deterministic' needs randomness 'none' and clock 'none'")
-    if kind == "seeded" and (rnd != "seeded" or clock != "none"):
-        fail(where, "'seeded' needs randomness 'seeded' and clock 'none'")
+def check_determinism(kind, rnd, clock, det, where, root, counters, measured):
+    # A clock read only to report elapsed time ('measure') leaves the result reproducible apart from
+    # the fields that carry the measurement, so it does not weaken 'deterministic' or 'seeded'.
+    if kind == "deterministic" and (rnd != "none" or clock not in ("none", "measure")):
+        fail(where, "'deterministic' needs randomness 'none' and clock 'none' or 'measure'")
+    if kind == "seeded" and (rnd != "seeded" or clock not in ("none", "measure")):
+        fail(where, "'seeded' needs randomness 'seeded' and clock 'none' or 'measure'")
+    if clock == "measure" and not measured:
+        fail(where, "clock 'measure' must name the output fields that carry the measurement (effects.measured_fields)")
     if rnd == "unseeded" and kind != "nondeterministic":
         fail(where, "unseeded randomness makes the operation 'nondeterministic'")
     if clock == "deadline" and kind not in ("time_bounded", "nondeterministic"):
@@ -166,7 +199,9 @@ def check_operation(op, where, root, codes, counters):
         contract = op.get(side, {})
         ref = contract.get("schema")
         if isinstance(ref, str):
-            check_contract_schema(root, ref, f"{where}.{side}.schema", counters["files"])
+            doc = check_contract_schema(root, ref, f"{where}.{side}.schema", counters["files"])
+            if doc is not None and "arguments" in contract:
+                check_arguments(contract["arguments"], doc, f"{where}.{side}.arguments")
         if isinstance(contract.get("freshness_test"), str):
             check_file(root, contract["freshness_test"], f"{where}.{side}.freshness_test", counters["files"])
     if isinstance(op.get("contract_test"), str):
@@ -196,13 +231,16 @@ def check_operation(op, where, root, codes, counters):
     # Determinism follows from randomness and the clock — for the operation as a whole (its worst
     # case) and for each input condition that narrows it.
     counters["rules"][0] += 1
-    check_determinism(kind, rnd, clock, det, f"{where}.determinism", root, counters)
+    measured = effects.get("measured_fields")
+    check_determinism(kind, rnd, clock, det, f"{where}.determinism", root, counters, measured)
     for i, case in enumerate(det.get("cases", [])):
         cw = f"{where}.determinism.cases[{i}]"
         case_kind = case.get("kind")
-        check_determinism(case_kind, case.get("randomness", rnd), case.get("clock", clock), case, cw, root, counters)
+        check_determinism(case_kind, case.get("randomness", rnd), case.get("clock", clock), case, cw, root, counters, measured)
         if _RANK.get(case_kind, 0) > _RANK.get(kind, 0):
             fail(cw, f"'{case_kind}' is worse than the operation-level '{kind}', which must be the worst case")
+    if measured and "measure" not in {clock, *(c.get("clock") for c in det.get("cases", []))}:
+        fail(f"{where}.effects", "measured_fields given but no clock is 'measure', for the operation or any case")
 
     # Validation: declared empty, or each claim tied to a reference and a test.
     val = op.get("validation", {})

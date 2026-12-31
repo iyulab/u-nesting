@@ -87,7 +87,7 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
         "summary": { "type": "string", "minLength": 1 },
-        "input": { "$ref": "#/$defs/contract" },
+        "input": { "$ref": "#/$defs/input_contract" },
         "output": { "$ref": "#/$defs/contract" },
         "contract_test": { "type": "string", "minLength": 1 },
         "errors": { "type": "array", "items": { "type": "string" } },
@@ -110,7 +110,8 @@
             "filesystem": { "enum": ["none", "read", "write"] },
             "network": { "enum": ["none", "optional", "required"] },
             "network_off": { "type": "string" },
-            "clock": { "enum": ["none", "deadline"] },
+            "clock": { "enum": ["none", "measure", "deadline"], "description": "none: never reads the clock. measure: reads it only to report elapsed time in the output fields named by measured_fields, which never changes the rest of the result. deadline: a time limit can stop the work early, so the result depends on machine speed." },
+            "measured_fields": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "Output fields that carry a measurement (elapsed time); equality of two runs is judged without them." },
             "randomness": { "enum": ["none", "seeded", "unseeded"] },
             "note": { "type": "string" }
           }
@@ -161,6 +162,18 @@
         }
       }
     },
+    "input_contract": {
+      "type": "object",
+      "description": "A contract plus, for surfaces called with positional arguments, the call order.",
+      "required": ["schema"],
+      "additionalProperties": false,
+      "properties": {
+        "schema": { "type": "string", "minLength": 1 },
+        "arguments": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "Argument names in positional call order (exported functions, C ABI). Lists every property of the input schema exactly once; omit when the operation takes the schema's object as a whole." },
+        "freshness_test": { "type": "string", "minLength": 1 },
+        "note": { "type": "string" }
+      }
+    },
     "contract": {
       "type": "object",
       "required": ["schema"],
@@ -180,7 +193,7 @@
         "when": { "type": "string", "minLength": 1 },
         "kind": { "enum": ["deterministic", "seeded", "time_bounded", "host_dependent", "nondeterministic"] },
         "randomness": { "enum": ["none", "seeded", "unseeded"] },
-        "clock": { "enum": ["none", "deadline"] },
+        "clock": { "enum": ["none", "measure", "deadline"] },
         "test": { "type": "string" },
         "note": { "type": "string" }
       }
