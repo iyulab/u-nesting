@@ -200,7 +200,7 @@ u-nesting/
 | **SA** (Simulated Annealing) | Temperature-based neighborhood search |
 | **GDRR** (Goal-Driven Ruin and Recreate) | Removes and re-inserts parts of the layout |
 | **ALNS** (Adaptive Large Neighborhood Search) | Destroy-repair with operator selection |
-| **Separation** | Shortens a layout and moves the parts that then overlap apart; one rectangular sheet |
+| **Separation** | Shortens a layout and moves the parts that then overlap apart; with `multi_sheet`, looks for fewer sheets. Rectangular sheets |
 
 How dense each comes out is measured under [Performance](#performance).
 

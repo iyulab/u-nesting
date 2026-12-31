@@ -20,7 +20,7 @@ public enum Strategy2D
     [JsonStringEnumMemberName("gdrr")] Gdrr,
     /// <summary>Adaptive large neighbourhood search.</summary>
     [JsonStringEnumMemberName("alns")] Alns,
-    /// <summary>Overlap separation: shortens a layout and moves the pieces that then overlap apart. One rectangular sheet without holes.</summary>
+    /// <summary>Overlap separation: shortens a layout and moves the pieces that then overlap apart; with <see cref="Config2D.MultiSheet"/> it looks for fewer sheets. Rectangular sheets without holes.</summary>
     [JsonStringEnumMemberName("separation")] Separation,
 }
 

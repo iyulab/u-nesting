@@ -132,7 +132,7 @@ layout is read afterwards.
 
 A setting that only some strategies read (`target_utilization`, `population_size`, `max_generations`, `max_iterations`, `stagnation_limit`, `crossover_rate`, `mutation_rate`, `seed`) is refused as `invalid_option` when the request's strategy does not read it, with the strategies that do in the message -- it is not accepted and ignored.
 | `seed` | integer | none | RNG seed of `ga`, `brkga`, `sa`, `gdrr`, `alns`, `separation`: the same request and seed give the same layout when the run ends on its own budget, not on the clock — with `time_limit_ms` 0 a search runs to its own budget (`max_generations`, `max_iterations`) |
-| `multi_sheet` | boolean | false | Spill overflow onto additional sheets (sheet-local coords; `sheet_index` selects the sheet); `separation` refuses it |
+| `multi_sheet` | boolean | false | Spill overflow onto additional sheets (sheet-local coords; `sheet_index` selects the sheet); `separation` looks for the fewest sheets, the others fill one after another |
 
 The settings of one strategy are not read by another: `population_size` and the
 rates mean nothing to `blf`. Nothing else is configurable through a request;
@@ -329,6 +329,11 @@ for p in result['placements']:
 Positions are sheet-local: group placements by sheet to draw one panel per
 sheet.
 
+Most strategies fill one sheet, then the next with what is left. `separation`
+works on all of them together and looks for a layout on fewer sheets, for
+rectangles and other shapes alike; use it when the number of sheets matters more
+than a second or two.
+
 ## Tips and Best Practices
 
 ### 1. Simplify Polygons
@@ -349,7 +354,7 @@ simplified = simplify_polygon(original, tolerance=1.0)
 | Irregular shapes | `nfp` |
 | Production quality | `ga` or `brkga` |
 | Large quantity | `alns` |
-| Irregular shapes on one strip, time to spend | `separation` |
+| Irregular shapes on one strip, or the fewest sheets, with time to spend | `separation` |
 
 ### 3. Set Time Limits
 

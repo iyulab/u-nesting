@@ -163,7 +163,7 @@ one panel per sheet. Default is `false` (single-sheet solve).
 | `sa` | Medium | High | Simulated Annealing |
 | `gdrr` | Medium | High | Goal-Driven Ruin and Recreate |
 | `alns` | Medium | High | Adaptive Large Neighborhood Search |
-| `separation` | Slow | High | Overlap separation (one rectangular sheet) |
+| `separation` | Slow | High | Overlap separation (rectangular sheets) |
 
 ### 3D Strategies
 

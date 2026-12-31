@@ -12,6 +12,10 @@
 //! shortens by half as much. The answer is always the last layout without
 //! overlaps.
 //!
+//! Over several sheets the goal is one sheet fewer instead of a shorter one: the
+//! emptiest sheet is taken away, its pieces are put down over the others, and
+//! the same moves -- now to any sheet -- separate them.
+//!
 //! # Reference
 //! Gardeyn, Vanden Berghe & Wauters (2025), "An open-source heuristic to reboot
 //! 2D nesting research", arXiv:2509.13329 -- the collision measure over
@@ -64,6 +68,9 @@ const POLES: usize = 12;
 /// Positions drawn over the whole strip, and near the piece's own.
 const SAMPLES_ANYWHERE: usize = 50;
 const SAMPLES_NEAR: usize = 25;
+/// Positions drawn over the whole of every sheet grow with the sheets up to
+/// this many.
+const SHEETS_SAMPLED: usize = 4;
 /// The best positions drawn that are refined.
 const REFINED: usize = 3;
 /// How far "near" reaches, how far apart refined positions start, and the first
@@ -95,6 +102,15 @@ pub struct SeparationConfig {
     pub target_density: Option<f64>,
     /// Seed of the run; drawn at random when unset.
     pub seed: Option<u64>,
+}
+
+impl SeparationConfig {
+    pub(crate) fn rng(&self) -> StdRng {
+        match self.seed {
+            Some(seed) => StdRng::seed_from_u64(seed),
+            None => rand::make_rng::<StdRng>(),
+        }
+    }
 }
 
 /// Whether `boundary` is one the search can shorten: a rectangle with sides
@@ -157,6 +173,21 @@ impl Shape {
             size: area(&convex_hull(exterior)).sqrt(),
         })
     }
+
+    /// The pose of a copy placed on `sheet`; `None` when it is in none of the
+    /// orientations its geometry allows.
+    fn pose_of(&self, placement: &Placement<f64>, sheet: usize) -> Option<Pose> {
+        let rotation = placement.rotation.first().copied().unwrap_or(0.0);
+        let orientation = self
+            .orientations
+            .iter()
+            .position(|o| o.mirrored == placement.mirrored && same_angle(o.rotation, rotation))?;
+        Some(Pose {
+            sheet,
+            orientation,
+            t: (*placement.position.first()?, *placement.position.get(1)?),
+        })
+    }
 }
 
 impl Oriented {
@@ -200,13 +231,16 @@ impl Oriented {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Pose {
+    sheet: usize,
     orientation: usize,
     t: Point,
 }
 
 /// The pieces and the region they must stay in; `end` is how far the strip
-/// reaches along its length axis and is what the run shortens.
+/// reaches along its length axis and is what the run shortens. Pieces on
+/// different sheets never overlap; every sheet is the same region.
 struct Strip {
+    sheets: usize,
     /// Index of each piece's shape: copies share one.
     shape_of: Vec<usize>,
     shapes: Vec<Shape>,
@@ -293,7 +327,8 @@ impl Strip {
     }
 
     fn pair_apart(&self, (a, pa): (usize, Pose), (b, pb): (usize, Pose)) -> bool {
-        self.boxes_apart(self.oriented(a, pa), pa.t, self.oriented(b, pb), pb.t)
+        pa.sheet != pb.sheet
+            || self.boxes_apart(self.oriented(a, pa), pa.t, self.oriented(b, pb), pb.t)
     }
 
     fn collide(&self, a: &[Point], b: &[Point]) -> bool {
@@ -311,10 +346,10 @@ impl Strip {
         (a, pa, ring_a): (usize, Pose, &[Point]),
         (b, pb, ring_b): (usize, Pose, &[Point]),
     ) -> f64 {
-        let (oa, ob) = (self.oriented(a, pa), self.oriented(b, pb));
-        if self.boxes_apart(oa, pa.t, ob, pb.t) || !self.collide(ring_a, ring_b) {
+        if self.pair_apart((a, pa), (b, pb)) || !self.collide(ring_a, ring_b) {
             return 0.0;
         }
+        let (oa, ob) = (self.oriented(a, pa), self.oriented(b, pb));
         let (sa, sb) = (self.shape(a), self.shape(b));
         let eps = DECAY * sa.diameter.max(sb.diameter);
         let offset = (pa.t.0 - pb.t.0, pa.t.1 - pb.t.1);
@@ -373,7 +408,7 @@ impl Pairs {
 }
 
 /// When a run must end, whatever it has found.
-struct Limits<'a> {
+pub(crate) struct Limits<'a> {
     clock: Timer,
     time_limit_ms: u64,
     max_iterations: u64,
@@ -382,7 +417,7 @@ struct Limits<'a> {
 }
 
 impl Limits<'_> {
-    fn interrupted(&self) -> Option<StopReason> {
+    pub(crate) fn interrupted(&self) -> Option<StopReason> {
         if self.cancelled.load(Ordering::Relaxed) {
             Some(StopReason::Cancelled)
         } else if self.clock.elapsed_ms() >= self.time_limit_ms {
@@ -528,6 +563,33 @@ impl Search<'_> {
         false
     }
 
+    /// A position drawn over all sheets, in an orientation that fits.
+    fn anywhere(&mut self, piece: usize, pose: Pose) -> Pose {
+        let fitting: Vec<usize> = (0..self.strip.shape(piece).orientations.len())
+            .filter(|&o| self.strip.bounds(piece, o).is_some())
+            .collect();
+        let sheet = self.draw_sheet();
+        let Some(&orientation) = fitting.choose(&mut self.rng) else {
+            return Pose { sheet, ..pose };
+        };
+        let (lo, hi) = self
+            .strip
+            .bounds(piece, orientation)
+            .expect("chosen for it");
+        Pose {
+            sheet,
+            orientation,
+            t: (self.draw(lo.0, hi.0), self.draw(lo.1, hi.1)),
+        }
+    }
+
+    fn draw_sheet(&mut self) -> usize {
+        match self.strip.sheets {
+            1 => 0,
+            sheets => self.rng.random_range(0..sheets),
+        }
+    }
+
     fn draw(&mut self, lo: f64, hi: f64) -> f64 {
         lo + (hi - lo) * self.rng.random::<f64>()
     }
@@ -543,12 +605,17 @@ impl Search<'_> {
         let shape = self.strip.shape(piece);
         let (orientations, diameter) = (shape.orientations.len(), shape.diameter);
         let mut drawn = vec![Candidate::new(current)];
-        for _ in 0..SAMPLES_ANYWHERE {
+        for _ in 0..SAMPLES_ANYWHERE * self.strip.sheets.min(SHEETS_SAMPLED) {
             self.limits.check()?;
+            let sheet = self.draw_sheet();
             let orientation = self.rng.random_range(0..orientations);
             if let Some((lo, hi)) = self.strip.bounds(piece, orientation) {
                 let t = (self.draw(lo.0, hi.0), self.draw(lo.1, hi.1));
-                let pose = Pose { orientation, t };
+                let pose = Pose {
+                    sheet,
+                    orientation,
+                    t,
+                };
                 drawn.push(Candidate::new(pose));
             }
         }
@@ -580,7 +647,8 @@ impl Search<'_> {
             }
             let Candidate { pose, cost, .. } = drawn.remove(least);
             let distinct = chosen.iter().all(|(_, c)| {
-                c.orientation != pose.orientation
+                c.sheet != pose.sheet
+                    || c.orientation != pose.orientation
                     || (c.t.0 - pose.t.0).hypot(c.t.1 - pose.t.1) > FIRST_STEP * diameter
             });
             if distinct {
@@ -717,6 +785,7 @@ impl Search<'_> {
                     .chain(0..all)
                     .find_map(|o| self.strip.bounds(i, o).map(|b| (o, b)))
                     .map_or(pose, |(orientation, (lo, hi))| Pose {
+                        sheet: pose.sheet,
                         orientation,
                         t: (pose.t.0.clamp(lo.0, hi.0), pose.t.1.clamp(lo.1, hi.1)),
                     })
@@ -738,13 +807,7 @@ pub(crate) fn run_separation(
     cancelled: &Arc<AtomicBool>,
     progress: Option<&ProgressCallback>,
 ) -> SolveResult<f64> {
-    let limits = Limits {
-        clock: Timer::now(),
-        time_limit_ms: settings.time_limit_ms,
-        max_iterations: settings.max_iterations,
-        stagnation_limit: settings.stagnation_limit,
-        cancelled,
-    };
+    let limits = Limits::new(settings, cancelled);
     let (b_min, b_max) = boundary.aabb();
     let margin = config.margin;
     let across = [b_min[0], b_min[1], b_max[0], b_max[1]]
@@ -773,6 +836,7 @@ pub(crate) fn run_separation(
         }
     };
     let mut strip = Strip {
+        sheets: 1,
         shape_of: pieces.iter().map(|&(g, _)| g).collect(),
         shapes,
         spacing: config.spacing,
@@ -807,10 +871,7 @@ pub(crate) fn run_separation(
         poses: best.clone(),
         rings: vec![Vec::new(); n],
         weights: vec![1.0; n * n],
-        rng: match settings.seed {
-            Some(seed) => StdRng::seed_from_u64(seed),
-            None => rand::make_rng::<StdRng>(),
-        },
+        rng: settings.rng(),
         iterations: 0,
         improved_at: 0,
         fitness: 0.0,
@@ -876,6 +937,170 @@ pub(crate) fn run_separation(
     result
 }
 
+impl<'a> Limits<'a> {
+    pub(crate) fn new(settings: &SeparationConfig, cancelled: &'a AtomicBool) -> Self {
+        Self {
+            clock: Timer::now(),
+            time_limit_ms: settings.time_limit_ms,
+            max_iterations: settings.max_iterations,
+            stagnation_limit: settings.stagnation_limit,
+            cancelled,
+        }
+    }
+}
+
+/// A layout over several sheets and how the search for it ended. Placements
+/// are in their own sheet's frame, the sheet in `boundary_index`.
+pub(crate) struct SheetLayout {
+    pub(crate) placements: Vec<Placement<f64>>,
+    pub(crate) sheets: usize,
+    pub(crate) iterations: u64,
+    pub(crate) stop_reason: StopReason,
+}
+
+/// Takes `start` to fewer sheets for as long as `settings` allow, whatever it
+/// leaves unplaced aside. The result is `start` itself when no layout on fewer
+/// sheets is found.
+pub(crate) fn separate_sheets(
+    geometries: &[Geometry2D],
+    boundary: &Boundary2D,
+    config: &Config,
+    settings: &SeparationConfig,
+    start: SheetLayout,
+    limits: Limits,
+    rng: StdRng,
+    progress: Option<&ProgressCallback>,
+) -> SheetLayout {
+    let ended = |stop_reason| SheetLayout {
+        stop_reason,
+        placements: start.placements.clone(),
+        ..start
+    };
+    let (b_min, b_max) = boundary.aabb();
+    let margin = config.margin;
+    let across = [b_min[0], b_min[1], b_max[0], b_max[1]]
+        .into_iter()
+        .fold(0.0_f64, |m, v| m.max(v.abs()));
+    let shapes: Vec<Shape> = match geometries
+        .iter()
+        .map(|g| Shape::new(g, config.spacing, &limits))
+        .collect()
+    {
+        Ok(shapes) => shapes,
+        Err(stop_reason) => return ended(stop_reason),
+    };
+    let index: HashMap<&str, usize> = geometries
+        .iter()
+        .enumerate()
+        .map(|(g, geometry)| (geometry.id().as_str(), g))
+        .collect();
+    let pieces: Option<Vec<(usize, Pose)>> = start
+        .placements
+        .iter()
+        .map(|p| {
+            let g = *index.get(p.geometry_id.as_str())?;
+            Some((g, shapes[g].pose_of(p, p.boundary_index)?))
+        })
+        .collect();
+    let Some(pieces) = pieces else {
+        return ended(start.stop_reason);
+    };
+    let (shape_of, mut best): (Vec<usize>, Vec<Pose>) = pieces.into_iter().unzip();
+    let n = best.len();
+    let areas: Vec<f64> = shape_of.iter().map(|&g| geometries[g].measure()).collect();
+    let piece_area: f64 = areas.iter().sum();
+    let sheet_area = boundary.measure();
+    let usable = (b_max[0] - b_min[0] - 2.0 * margin) * (b_max[1] - b_min[1] - 2.0 * margin);
+    let least = ((piece_area / usable - 1e-9).ceil() as usize).max(1);
+
+    let mut search = Search {
+        strip: Strip {
+            sheets: start.sheets,
+            shape_of,
+            shapes,
+            spacing: config.spacing,
+            tolerance: 1e-9 * across,
+            axis: PackingAxis::of(boundary),
+            lo: (b_min[0] + margin, b_min[1] + margin),
+            hi: (b_max[0] - margin, b_max[1] - margin),
+        },
+        limits,
+        poses: best.clone(),
+        rings: vec![Vec::new(); n],
+        weights: vec![1.0; n * n],
+        rng,
+        iterations: start.iterations,
+        improved_at: start.iterations,
+        fitness: 0.0,
+        progress,
+        scratch: Vec::new(),
+    };
+    let mut sheets = start.sheets;
+    let mut failed = 0;
+    let stop_reason = loop {
+        let density = piece_area / (sheets as f64 * sheet_area);
+        search.fitness = 1.0 - density;
+        if settings.target_density.is_some_and(|t| density >= t) {
+            break StopReason::TargetReached;
+        }
+        if sheets <= least || (failed == sheets && settings.stagnation_limit != Some(0)) {
+            break StopReason::NoImprovement;
+        }
+        // The emptiest sheet goes first; when its pieces found no room, the next.
+        let mut filled = vec![0.0; sheets];
+        for (pose, area) in best.iter().zip(&areas) {
+            filled[pose.sheet] += area;
+        }
+        let mut order: Vec<usize> = (0..sheets).collect();
+        order.sort_by(|&a, &b| filled[a].total_cmp(&filled[b]));
+        let gone = order[failed % sheets];
+        search.strip.sheets = sheets - 1;
+        let mut poses = best.clone();
+        for (piece, pose) in poses.iter_mut().enumerate() {
+            if pose.sheet == gone {
+                *pose = search.anywhere(piece, *pose);
+            } else if pose.sheet > gone {
+                pose.sheet -= 1;
+            }
+        }
+        match search.separate(&mut poses) {
+            Separated::Yes => {
+                (best, sheets, failed) = (poses, sheets - 1, 0);
+                search.improved_at = search.iterations;
+            }
+            Separated::Interrupted(reason) => break reason,
+            Separated::No => failed += 1,
+        }
+    };
+    search.report(false);
+
+    let placements = start
+        .placements
+        .iter()
+        .zip(&best)
+        .enumerate()
+        .map(|(i, (placed, &pose))| {
+            let oriented = search.strip.oriented(i, pose);
+            let mut placement = Placement::new_2d(
+                placed.geometry_id.clone(),
+                placed.instance,
+                pose.t.0,
+                pose.t.1,
+                oriented.rotation,
+            )
+            .with_mirrored(oriented.mirrored);
+            placement.boundary_index = pose.sheet;
+            placement
+        })
+        .collect();
+    SheetLayout {
+        placements,
+        sheets,
+        iterations: search.iterations,
+        stop_reason,
+    }
+}
+
 /// The pose of each of `pieces` in `layout`; `None` when it does not hold every
 /// piece on its first sheet.
 fn poses_of(
@@ -895,12 +1120,7 @@ fn poses_of(
         .enumerate()
         .map(|(i, &(g, instance))| {
             let placement = placed.get(&(geometries[g].id().as_str(), instance))?;
-            let rotation = placement.rotation.first().copied().unwrap_or(0.0);
-            let orientation = strip.shape(i).orientations.iter().position(|o| {
-                o.mirrored == placement.mirrored && same_angle(o.rotation, rotation)
-            })?;
-            let t = (*placement.position.first()?, *placement.position.get(1)?);
-            Some(Pose { orientation, t })
+            strip.shape(i).pose_of(placement, 0)
         })
         .collect()
 }

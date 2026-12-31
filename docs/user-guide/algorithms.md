@@ -19,7 +19,7 @@ refused, not ignored. What a request cannot set is fixed, and named here.
 | `sa` | ✓ | ✓ | Global optimization |
 | `gdrr` | ✓ | - | Hybrid, balanced |
 | `alns` | ✓ | - | Large instances |
-| `separation` | ✓ | - | Irregular shapes on one strip |
+| `separation` | ✓ | - | Irregular shapes on one strip; the fewest sheets |
 | `milpexact` | ✓ | - | Optimal solutions (small instances; `milp` builds) |
 
 The densities each 2D strategy reached on public instances, with the time given,
@@ -355,12 +355,25 @@ overlap; this one moves the pieces of a complete layout.
 
 The answer is always a layout without overlaps, never longer than the start.
 
+**With `multi_sheet`** the goal is fewer sheets instead of a shorter one, where
+the other strategies fill one sheet after another and never go back:
+
+1. Start from a sheet-by-sheet greedy fill (at most a fifth of the time limit)
+2. Take the emptiest sheet away and put its pieces down over the others, which makes them overlap
+3. Move overlapping pieces, to any sheet, as in step 3 above; when none overlap there is one sheet fewer
+4. Otherwise try with the next emptiest; stop when every sheet has been tried, when the pieces' area needs the sheets there are, or at a limit
+
+Rectangles that may only stand upright are first packed by a search of their
+own, which clears a few sheets at a time and fills them again (Jylänki 2010;
+Gardeyn & Wauters 2022). When everything goes on one sheet, that sheet is then
+shortened as above. Otherwise the pieces are left spread over the sheets: the
+last one is not packed to one end.
+
 **Parameters**: `time_limit_ms`, `seed`, `max_iterations` (rounds of step 3 over
 the run, 10000), `target_utilization`, `stagnation_limit` (rounds since the last
 shorter layout; 0 goes back to its first step instead of stopping).
 
 **Limits**:
-- One sheet: `multi_sheet` is refused
 - A rectangular boundary without holes: any other is refused (`invalid_option`, `boundary`)
 - When the start does not place every piece, that layout is the answer
 

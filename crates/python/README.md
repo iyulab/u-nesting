@@ -177,7 +177,8 @@ Solve a 2D nesting problem.
     problem with the same seed returns the same layout when the run ends on its
     own budget rather than on the clock (with `time_limit_ms` 0 a search runs to
     its own budget, `max_generations` / `max_iterations`)
-  - `multi_sheet` (bool): Distribute overflow across multiple sheets (not `separation`; default:
+  - `multi_sheet` (bool): Distribute overflow across multiple sheets (`separation` looks for the
+    fewest; default:
     `False`). When `True`, parts that do not fit on one sheet spill onto extra
     sheets instead of becoming unplaced; `sheets_used` reports the sheet count
     and each placement's `sheet_index` selects its sheet with sheet-local
@@ -357,7 +358,7 @@ assert "parameter_out_of_range" in known
 | `sa` | Medium | Better | Balanced speed/quality |
 | `gdrr` | Medium | Better | 2D, ruin-and-recreate on dense layouts |
 | `alns` | Medium | Better | 2D, adaptive neighborhood search |
-| `separation` | Slow | Best | 2D, one rectangular sheet, irregular shapes, a minute or more |
+| `separation` | Slow | Best | 2D, rectangular sheets, a minute or more; fewest sheets with `multi_sheet` |
 
 ## Requirements
 

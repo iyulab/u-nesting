@@ -186,7 +186,7 @@ foreach (var v in check.Violations)
 | `SimulatedAnnealing` | Simulated annealing (global optimization) |
 | `Gdrr` | Goal-driven ruin and recreate |
 | `Alns` | Adaptive large neighbourhood search |
-| `Separation` | Shortens a layout and moves the parts that then overlap apart (one rectangular sheet) |
+| `Separation` | Shortens a layout and moves the parts that then overlap apart; looks for fewer sheets with `MultiSheet` (rectangular sheets) |
 
 ### 3D Bin Packing (`Strategy3D`)
 

@@ -171,8 +171,7 @@ impl Strategy {
     /// description of each strategy ([`Strategy::reads`]) come from.
     ///
     /// - `spacing`, `margin`, `time_limit_ms`: every strategy.
-    /// - `multi_sheet`: every 2D strategy but separation, which shortens a
-    ///   layout on one sheet (3D packing has no sheets).
+    /// - `multi_sheet`: every 2D strategy (3D packing has no sheets).
     /// - `crossover_rate`, `mutation_rate`: the genetic algorithm.
     /// - `population_size`, `max_generations`: the two population searches.
     /// - `max_iterations`: the single-solution searches (SA, GDRR, ALNS,
@@ -188,7 +187,7 @@ impl Strategy {
         use Strategy::*;
         match setting {
             "spacing" | "margin" | "time_limit_ms" => true,
-            "multi_sheet" => dimension == Dimension::TwoD && self != Separation,
+            "multi_sheet" => dimension == Dimension::TwoD,
             "crossover_rate" | "mutation_rate" => matches!(self, GeneticAlgorithm),
             "population_size" | "max_generations" => matches!(self, GeneticAlgorithm | Brkga),
             "max_iterations" => matches!(

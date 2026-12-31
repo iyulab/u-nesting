@@ -75,6 +75,7 @@ pub mod nfp_sliding;
 pub mod placement_utils;
 pub mod pocket;
 pub(crate) mod polygon_ops;
+mod rectangles;
 pub mod sa_nesting;
 pub mod separation;
 pub mod spatial_index;

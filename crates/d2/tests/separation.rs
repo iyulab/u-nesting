@@ -185,14 +185,9 @@ fn a_boundary_it_cannot_shorten_is_refused() {
 }
 
 #[test]
-fn several_sheets_and_pieces_in_holes_are_refused() {
-    let pieces = [Geometry2D::rectangle("r", 10.0, 5.0)];
+fn pieces_in_holes_are_refused() {
     let boundary = Boundary2D::rectangle(100.0, 50.0);
     let nester = Nester2D::new(config(Strategy::Separation));
-    let error = nester
-        .solve_multi_strip(&pieces, &boundary)
-        .expect_err("refused");
-    assert!(error.to_string().contains("multi_sheet"), "{error}");
     let nested = [Geometry2D::rectangle("r", 10.0, 5.0).with_part_in_part(true)];
     assert!(nester.solve(&nested, &boundary).is_err());
 }
@@ -206,4 +201,183 @@ fn a_layout_that_leaves_a_piece_out_is_the_greedy_one() {
         .expect("solved");
     assert_eq!(result.placements.len(), 2);
     assert_eq!(result.unplaced.len(), 1);
+}
+
+/// Solves over sheets and returns the layout with every placement in its own
+/// sheet's frame, judged by the checker.
+fn over_sheets(
+    pieces: &[Geometry2D],
+    boundary: &Boundary2D,
+    config: &Config,
+    case: &str,
+) -> SolveResult<f64> {
+    use u_nesting_core::geometry::Boundary;
+    let mut result = Nester2D::new(config.clone())
+        .solve_multi_strip(pieces, boundary)
+        .expect("solved");
+    let (min, max) = boundary.aabb();
+    for placement in &mut result.placements {
+        placement.position[0] -= placement.boundary_index as f64 * (max[0] - min[0]);
+    }
+    let rules = LayoutRules {
+        spacing: config.spacing,
+        margin: config.margin,
+        multi_sheet: true,
+    };
+    let broken = check_layout(
+        pieces,
+        boundary,
+        &rules,
+        &result.placements,
+        &result.unplaced,
+    );
+    assert!(broken.is_empty(), "{case}: {broken:?}");
+    let last = result.placements.iter().map(|p| p.boundary_index).max();
+    assert_eq!(result.boundaries_used, last.map_or(0, |s| s + 1), "{case}");
+    result
+}
+
+#[test]
+fn shapes_take_no_more_sheets_than_the_greedy_fill_and_keep_the_rules() {
+    let mut rng = StdRng::seed_from_u64(5);
+    let (mut searched, mut greedy) = (0, 0);
+    for case in 0..4 {
+        let pieces: Vec<Geometry2D> = (0..4)
+            .map(|k| {
+                let radius = rng.random_range(10.0..24.0);
+                blob(&mut rng, &format!("p{k}"), radius)
+                    .with_quantity(rng.random_range(2..5))
+                    .with_rotations_deg(vec![0.0, 90.0, 180.0, 270.0])
+                    .with_flip(rng.random_bool(0.5))
+            })
+            .collect();
+        let boundary = Boundary2D::new(vec![(5.0, 7.0), (65.0, 7.0), (65.0, 57.0), (5.0, 57.0)]);
+        let settings = |strategy| {
+            config(strategy)
+                .with_spacing([0.0, 1.0][case % 2])
+                .with_margin([0.0, 1.5][case / 2 % 2])
+        };
+        let name = format!("case {case}");
+        let found = over_sheets(
+            &pieces,
+            &boundary,
+            &settings(Strategy::Separation).with_max_iterations(100),
+            &name,
+        );
+        let fill = over_sheets(&pieces, &boundary, &settings(Strategy::NfpGuided), &name);
+        assert!(found.unplaced.is_empty(), "{name}");
+        assert!(found.boundaries_used <= fill.boundaries_used, "{name}");
+        searched += found.boundaries_used;
+        greedy += fill.boundaries_used;
+    }
+    assert!(searched < greedy, "{searched} sheets against {greedy}");
+}
+
+fn rectangles(rng: &mut StdRng, n: usize) -> Vec<Geometry2D> {
+    (0..n)
+        .map(|k| {
+            let (w, h) = (rng.random_range(1..=100), rng.random_range(1..=100));
+            Geometry2D::rectangle(format!("r{k}"), f64::from(w), f64::from(h))
+                .with_rotations_deg(vec![0.0, 90.0])
+        })
+        .collect()
+}
+
+#[test]
+fn rectangles_take_fewer_sheets_than_the_greedy_fill_and_keep_the_rules() {
+    let mut rng = StdRng::seed_from_u64(3);
+    let (mut searched, mut greedy) = (0, 0);
+    for case in 0..4 {
+        let pieces = rectangles(&mut rng, 24);
+        let (spacing, margin) = ([0.0, 2.0][case % 2], [0.0, 3.0][case / 2 % 2]);
+        let room = 2.0 * margin;
+        let boundary = Boundary2D::rectangle(100.0 + room, 120.0 + room);
+        let settings = |strategy| config(strategy).with_spacing(spacing).with_margin(margin);
+        let name = format!("case {case}");
+        let base = settings(Strategy::Separation).with_max_iterations(60);
+        let found = over_sheets(&pieces, &boundary, &base, &name);
+        assert!(found.unplaced.is_empty(), "{name}");
+        let again = over_sheets(&pieces, &boundary, &base, &name);
+        let places = |r: &SolveResult<f64>| format!("{:?}", r.placements);
+        assert_eq!(places(&found), places(&again), "{name}: same seed");
+        searched += found.boundaries_used;
+        greedy +=
+            over_sheets(&pieces, &boundary, &settings(Strategy::NfpGuided), &name).boundaries_used;
+    }
+    assert!(searched < greedy, "{searched} sheets against {greedy}");
+}
+
+/// Pieces of which no two share a sheet need one each, however small their
+/// area: the search does not look for less.
+#[test]
+fn pieces_that_cannot_share_a_sheet_end_the_search() {
+    let pieces = [Geometry2D::rectangle("r", 51.0, 52.0)
+        .with_quantity(5)
+        .with_rotations_deg(vec![0.0, 90.0])];
+    let boundary = Boundary2D::rectangle(100.0, 100.0);
+    let result = over_sheets(&pieces, &boundary, &config(Strategy::Separation), "alone");
+    assert_eq!(result.boundaries_used, 5);
+    assert_eq!(result.iterations, Some(0));
+    assert_eq!(result.stop_reason, StopReason::NoImprovement);
+}
+
+#[test]
+fn a_piece_larger_than_a_sheet_is_left_out_and_the_rest_laid_out() {
+    let boundary = Boundary2D::rectangle(100.0, 100.0);
+    let triangle = Geometry2D::new("t").with_polygon(vec![(0.0, 0.0), (60.0, 0.0), (0.0, 60.0)]);
+    for other in [Geometry2D::rectangle("s", 60.0, 60.0), triangle] {
+        let pieces = [
+            Geometry2D::rectangle("large", 150.0, 10.0),
+            other.with_quantity(3),
+        ];
+        let config = config(Strategy::Separation).with_max_iterations(50);
+        let result = over_sheets(&pieces, &boundary, &config, "too large");
+        assert_eq!(result.placements.len(), 3);
+        assert_eq!(result.unplaced, ["large"]);
+    }
+}
+
+/// What goes on one sheet is shortened there, as without several sheets.
+#[test]
+fn what_fits_one_sheet_is_shortened() {
+    let mut rng = StdRng::seed_from_u64(8);
+    let pieces: Vec<Geometry2D> = (0..6)
+        .map(|k| blob(&mut rng, &format!("p{k}"), 12.0))
+        .collect();
+    let boundary = Boundary2D::rectangle(300.0, 40.0);
+    let density = |strategy| {
+        let config = config(strategy);
+        let config = match strategy {
+            Strategy::Separation => config.with_max_iterations(60),
+            _ => config,
+        };
+        let result = over_sheets(&pieces, &boundary, &config, "one sheet");
+        assert_eq!(result.boundaries_used, 1);
+        layout_density(&pieces, &result.placements, &boundary)
+    };
+    assert!(density(Strategy::Separation) > density(Strategy::NfpGuided));
+}
+
+#[test]
+fn over_sheets_the_limits_are_kept() {
+    let mut rng = StdRng::seed_from_u64(2);
+    let boundary = Boundary2D::rectangle(100.0, 100.0);
+    let shapes: Vec<Geometry2D> = (0..40)
+        .map(|k| blob(&mut rng, &format!("p{k}"), 30.0))
+        .collect();
+    for pieces in [rectangles(&mut rng, 60), shapes] {
+        let nester = Nester2D::new(
+            config(Strategy::Separation)
+                .with_time_limit(400)
+                .with_max_iterations(u64::MAX / 100),
+        );
+        let started = std::time::Instant::now();
+        let result = nester
+            .solve_multi_strip(&pieces, &boundary)
+            .expect("solved");
+        assert_eq!(result.stop_reason, StopReason::TimeLimit);
+        let took = started.elapsed();
+        assert!(took.as_millis() < 3_000, "{took:?}");
+        assert_eq!(result.placements.len(), pieces.len());
+    }
 }

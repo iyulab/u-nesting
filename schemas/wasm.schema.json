@@ -211,7 +211,7 @@
           ]
         },
         "multi_sheet": {
-          "description": "Distribute overflow across multiple sheets (2D only; `separation` lays\nout one sheet and refuses it).\n\nWhen `true`, parts that do not fit on a single sheet spill onto additional\nsheets instead of becoming unplaced. `sheets_used` then reports the sheet\ncount and each placement's `sheet_index` selects its sheet; placement\ncoordinates are sheet-local (relative to each sheet's origin). Defaults to\n`false` (single-sheet solve).",
+          "description": "Distribute overflow across multiple sheets (2D only). `separation`\nlooks for fewer sheets; the other strategies fill one after another.\n\nWhen `true`, parts that do not fit on a single sheet spill onto additional\nsheets instead of becoming unplaced. `sheets_used` then reports the sheet\ncount and each placement's `sheet_index` selects its sheet; placement\ncoordinates are sheet-local (relative to each sheet's origin). Defaults to\n`false` (single-sheet solve).",
           "type": [
             "boolean",
             "null"

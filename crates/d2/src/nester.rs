@@ -14,7 +14,7 @@ use crate::nfp::{
 #[cfg(feature = "milp")]
 use crate::nfp_cm_solver::run_nfp_cm_nesting;
 use crate::sa_nesting::run_sa_nesting;
-use crate::separation::{run_separation, SeparationConfig};
+use crate::separation::{run_separation, separate_sheets, Limits, SeparationConfig, SheetLayout};
 use crate::validate_and_filter_placements;
 use u_nesting_core::alns::AlnsConfig;
 use u_nesting_core::brkga::BrkgaConfig;
@@ -223,6 +223,12 @@ struct BlfCandidate {
     /// The candidate had to start a new row to fit.
     opened_row: bool,
 }
+
+/// Refills of the rectangle search that count as one round of separation, which
+/// moves every overlapping piece.
+const REFILLS_A_ROUND: u64 = 10;
+/// The share of the time limit the first fill of the sheets may take.
+const START_SHARE: u64 = 5;
 
 /// The progress phase a fill reports when it stops early.
 fn stop_phase(stop: StopReason) -> &'static str {
@@ -888,13 +894,7 @@ impl Nester2D {
             boundary,
             Some(filled),
         );
-        let settings = SeparationConfig {
-            max_iterations: self.iteration_budget(10_000),
-            time_limit_ms,
-            stagnation_limit: self.config.stagnation_limit.map(u64::from),
-            target_density: self.config.target_utilization,
-            seed: self.config.seed,
-        };
+        let settings = self.separation_config(time_limit_ms);
         Ok(run_separation(
             geometries,
             boundary,
@@ -904,6 +904,17 @@ impl Nester2D {
             &self.cancelled,
             progress,
         ))
+    }
+
+    /// The separation run for `time_limit_ms`, drawing from the caller's seed.
+    fn separation_config(&self, time_limit_ms: u64) -> SeparationConfig {
+        SeparationConfig {
+            max_iterations: self.iteration_budget(10_000),
+            time_limit_ms,
+            stagnation_limit: self.config.stagnation_limit.map(u64::from),
+            target_density: self.config.target_utilization,
+            seed: self.config.seed,
+        }
     }
 
     /// MILP-based exact solver.
@@ -1396,22 +1407,167 @@ impl Nester2D {
         progress: Option<&ProgressCallback>,
     ) -> Result<SolveResult<f64>> {
         self.validate(geometries, boundary)?;
-        if !self
-            .config
-            .strategy
-            .reads_setting(Dimension::TwoD, "multi_sheet")
-        {
-            return Err(Error::invalid_option(
-                "multi_sheet",
-                format!(
-                    "strategy \"{}\" lays out one sheet and does not read multi_sheet; leave it out",
-                    self.config.strategy.name()
-                ),
-            ));
-        }
         self.cancelled.store(false, Ordering::Relaxed);
         let start = Timer::now();
+        // A strip without an end is one sheet whatever goes on it.
+        let mut result = if self.config.strategy == Strategy::Separation && !boundary.is_infinite()
+        {
+            self.separation_over_sheets(geometries, boundary, progress)?
+        } else {
+            self.fill_sheets(geometries, boundary, progress)?
+        };
+        sheet_statistics(&mut result, geometries, boundary);
+        result.computation_time_ms = start.elapsed_ms();
+        Ok(result)
+    }
 
+    /// Lays everything out on as few sheets as it can ([`crate::separation`]):
+    /// rectangles from a search of their own ([`crate::rectangles`]), other
+    /// shapes from the greedy sheet-by-sheet fill. What goes on one sheet is
+    /// then shortened as without `multi_sheet`.
+    fn separation_over_sheets(
+        &self,
+        geometries: &[Geometry2D],
+        boundary: &Boundary2D,
+        progress: Option<&ProgressCallback>,
+    ) -> Result<SolveResult<f64>> {
+        let clock = Timer::now();
+        let budget_ms = self.search_budget_ms();
+        let settings = self.separation_config(budget_ms);
+        let limits = Limits::new(&settings, &self.cancelled);
+        let mut rng = settings.rng();
+        let area: f64 = geometries
+            .iter()
+            .map(|g| g.measure() * g.quantity() as f64)
+            .sum();
+        let enough = |sheets: usize| {
+            settings
+                .target_density
+                .is_some_and(|t| area / (sheets as f64 * boundary.measure()) >= t)
+        };
+        let (b_min, b_max) = boundary.aabb();
+        let sheet_width = b_max[0] - b_min[0];
+        let packed = crate::rectangles::pack(
+            geometries,
+            boundary,
+            &self.config,
+            &limits,
+            settings.max_iterations.saturating_mul(REFILLS_A_ROUND),
+            enough,
+            &mut rng,
+        );
+        let layout = match packed {
+            Some(packed) => {
+                let start = SheetLayout {
+                    sheets: packed.sheets,
+                    iterations: packed.iterations / REFILLS_A_ROUND,
+                    stop_reason: packed.stopped.unwrap_or(StopReason::NoImprovement),
+                    placements: packed.placements,
+                };
+                if packed.least || packed.stopped.is_some() {
+                    start
+                } else {
+                    separate_sheets(
+                        geometries,
+                        boundary,
+                        &self.config,
+                        &settings,
+                        start,
+                        limits,
+                        rng,
+                        progress,
+                    )
+                }
+            }
+            None => {
+                let filler = Self {
+                    config: Config {
+                        strategy: Strategy::NfpGuided,
+                        time_limit_ms: (budget_ms / START_SHARE).max(1),
+                        ..self.config.clone()
+                    },
+                    cancelled: self.cancelled.clone(),
+                    nfp_cache: NfpCache::new(),
+                };
+                let mut filled = filler.fill_sheets(geometries, boundary, None)?;
+                for placement in &mut filled.placements {
+                    placement.position[0] -= placement.boundary_index as f64 * sheet_width;
+                }
+                let start = SheetLayout {
+                    sheets: filled.boundaries_used,
+                    iterations: 0,
+                    stop_reason: filled.stop_reason,
+                    placements: filled.placements,
+                };
+                separate_sheets(
+                    geometries,
+                    boundary,
+                    &self.config,
+                    &settings,
+                    start,
+                    limits,
+                    rng,
+                    progress,
+                )
+            }
+        };
+
+        let mut result = SolveResult::new();
+        result.placements = layout.placements;
+        result.boundaries_used = layout.sheets;
+        result.iterations = Some(layout.iterations);
+        result.stop_reason = layout.stop_reason;
+        result.strategy = Some("Separation".to_string());
+        result.unplaced = self.unplaced_in(&result, geometries);
+        let left = budget_ms.saturating_sub(clock.elapsed_ms());
+        if result.boundaries_used == 1
+            && result.unplaced.is_empty()
+            && !matches!(
+                result.stop_reason,
+                StopReason::Cancelled | StopReason::TimeLimit | StopReason::TargetReached
+            )
+            && left > 0
+        {
+            result = run_separation(
+                geometries,
+                boundary,
+                &self.config,
+                &self.separation_config(left),
+                result,
+                &self.cancelled,
+                progress,
+            );
+        }
+        for placement in &mut result.placements {
+            placement.position[0] += placement.boundary_index as f64 * sheet_width;
+        }
+        classify_unplaced(&mut result, geometries, boundary, self.config.margin);
+        result.total_requested = geometries.iter().map(|g| g.quantity()).sum();
+        Ok(result)
+    }
+
+    /// The ids `result` holds fewer copies of than asked for.
+    fn unplaced_in(&self, result: &SolveResult<f64>, geometries: &[Geometry2D]) -> Vec<String> {
+        let mut placed: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+        for placement in &result.placements {
+            *placed.entry(placement.geometry_id.as_str()).or_insert(0) += 1;
+        }
+        geometries
+            .iter()
+            .filter(|g| placed.get(g.id().as_str()).copied().unwrap_or(0) < g.quantity())
+            .map(|g| g.id().clone())
+            .collect()
+    }
+
+    /// Fills one sheet after another with the configured strategy, each with
+    /// what the ones before it left.
+    fn fill_sheets(
+        &self,
+        geometries: &[Geometry2D],
+        boundary: &Boundary2D,
+        progress: Option<&ProgressCallback>,
+    ) -> Result<SolveResult<f64>> {
+        let start = Timer::now();
         let (b_min, b_max) = boundary.aabb();
         let strip_width = b_max[0] - b_min[0];
 
@@ -1558,73 +1714,79 @@ impl Nester2D {
         classify_unplaced(&mut final_result, geometries, boundary, self.config.margin);
         // Authoritative instance-level request total (Σ quantity), mirroring solve().
         final_result.total_requested = geometries.iter().map(|g| g.quantity()).sum();
-
-        // Calculate per-strip statistics for accurate utilization
-        let (b_min, b_max) = boundary.aabb();
-        let strip_height = b_max[1] - b_min[1]; // Height of each strip
-
-        // Group placements by strip and calculate stats
-        let mut strip_stats_map: std::collections::HashMap<usize, (f64, f64, usize)> =
-            std::collections::HashMap::new(); // strip_index -> (max_x, piece_area, count)
-
-        for placement in &final_result.placements {
-            let strip_idx = placement.boundary_index;
-            // Get the geometry to calculate its area and right edge
-            if let Some(geom) = geometries.iter().find(|g| g.id() == &placement.geometry_id) {
-                use u_nesting_core::geometry::Geometry;
-                let piece_area = geom.measure();
-                let rotation = placement.rotation.first().copied().unwrap_or(0.0);
-                let (_g_min, g_max) = geom.aabb_at_rotation(rotation);
-                // Position is where geometry's origin is placed
-                // The actual right edge is position.x + g_max[0] (relative to origin)
-                let local_x = placement.position[0] - (strip_idx as f64 * strip_width);
-                let right_edge = local_x + g_max[0];
-
-                let entry = strip_stats_map.entry(strip_idx).or_insert((0.0, 0.0, 0));
-                entry.0 = entry.0.max(right_edge); // max_x (used_length)
-                entry.1 += piece_area; // total piece area
-                entry.2 += 1; // piece count
-            }
-        }
-
-        // Convert to StripStats vec
-        use u_nesting_core::result::StripStats;
-        let mut strip_stats: Vec<StripStats> = strip_stats_map
-            .into_iter()
-            .map(|(idx, (used_length, piece_area, count))| StripStats {
-                strip_index: idx,
-                used_length,
-                piece_area,
-                piece_count: count,
-                strip_width,  // Width of boundary (X dimension)
-                strip_height, // Height of boundary (Y dimension, fixed)
-            })
-            .collect();
-        strip_stats.sort_by_key(|s| s.strip_index);
-
-        // Calculate accurate utilization
-        // Material used = strip_height (fixed dimension) × used_length (consumed length)
-        let total_piece_area: f64 = strip_stats.iter().map(|s| s.piece_area).sum();
-        let total_material_used: f64 = strip_stats
-            .iter()
-            .map(|s| s.strip_height * s.used_length)
-            .sum();
-
-        final_result.strip_stats = strip_stats;
-        final_result.total_piece_area = total_piece_area;
-        final_result.total_material_used = total_material_used;
-
-        // `utilization` means the same in every mode: placed area over the area
-        // of the sheets taken. The strip-consumption figure
-        // (`total_material_used`) stays a statistic of the result, not the
-        // wire's efficiency.
-        let sheets_area = strip_index as f64 * boundary.measure();
-        if sheets_area > 0.0 {
-            final_result.utilization = total_piece_area / sheets_area;
-        }
-        final_result.computation_time_ms = start.elapsed_ms();
-
         Ok(final_result)
+    }
+}
+
+/// Per-sheet statistics and the utilization of a layout over several sheets,
+/// its placements in the frame of the row of sheets.
+fn sheet_statistics(
+    final_result: &mut SolveResult<f64>,
+    geometries: &[Geometry2D],
+    boundary: &Boundary2D,
+) {
+    let (b_min, b_max) = boundary.aabb();
+    let strip_width = b_max[0] - b_min[0];
+    let strip_height = b_max[1] - b_min[1]; // Height of each strip
+
+    // Group placements by strip and calculate stats
+    let mut strip_stats_map: std::collections::HashMap<usize, (f64, f64, usize)> =
+        std::collections::HashMap::new(); // strip_index -> (max_x, piece_area, count)
+
+    for placement in &final_result.placements {
+        let strip_idx = placement.boundary_index;
+        // Get the geometry to calculate its area and right edge
+        if let Some(geom) = geometries.iter().find(|g| g.id() == &placement.geometry_id) {
+            use u_nesting_core::geometry::Geometry;
+            let piece_area = geom.measure();
+            let rotation = placement.rotation.first().copied().unwrap_or(0.0);
+            let (_g_min, g_max) = geom.aabb_at_rotation(rotation);
+            // Position is where geometry's origin is placed
+            // The actual right edge is position.x + g_max[0] (relative to origin)
+            let local_x = placement.position[0] - (strip_idx as f64 * strip_width);
+            let right_edge = local_x + g_max[0];
+
+            let entry = strip_stats_map.entry(strip_idx).or_insert((0.0, 0.0, 0));
+            entry.0 = entry.0.max(right_edge); // max_x (used_length)
+            entry.1 += piece_area; // total piece area
+            entry.2 += 1; // piece count
+        }
+    }
+
+    // Convert to StripStats vec
+    use u_nesting_core::result::StripStats;
+    let mut strip_stats: Vec<StripStats> = strip_stats_map
+        .into_iter()
+        .map(|(idx, (used_length, piece_area, count))| StripStats {
+            strip_index: idx,
+            used_length,
+            piece_area,
+            piece_count: count,
+            strip_width,  // Width of boundary (X dimension)
+            strip_height, // Height of boundary (Y dimension, fixed)
+        })
+        .collect();
+    strip_stats.sort_by_key(|s| s.strip_index);
+
+    // Calculate accurate utilization
+    // Material used = strip_height (fixed dimension) × used_length (consumed length)
+    let total_piece_area: f64 = strip_stats.iter().map(|s| s.piece_area).sum();
+    let total_material_used: f64 = strip_stats
+        .iter()
+        .map(|s| s.strip_height * s.used_length)
+        .sum();
+
+    final_result.strip_stats = strip_stats;
+    final_result.total_piece_area = total_piece_area;
+    final_result.total_material_used = total_material_used;
+
+    // `utilization` means the same in every mode: placed area over the area
+    // of the sheets taken. The strip-consumption figure
+    // (`total_material_used`) stays a statistic of the result, not the
+    // wire's efficiency.
+    let sheets_area = final_result.boundaries_used as f64 * boundary.measure();
+    if sheets_area > 0.0 {
+        final_result.utilization = total_piece_area / sheets_area;
     }
 }
 

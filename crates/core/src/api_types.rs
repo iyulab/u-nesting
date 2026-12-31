@@ -430,8 +430,8 @@ pub struct ConfigRequest {
     #[cfg_attr(feature = "tsify", tsify(optional, type = "number | null"))]
     pub seed: Option<i128>,
 
-    /// Distribute overflow across multiple sheets (2D only; `separation` lays
-    /// out one sheet and refuses it).
+    /// Distribute overflow across multiple sheets (2D only). `separation`
+    /// looks for fewer sheets; the other strategies fill one after another.
     ///
     /// When `true`, parts that do not fit on a single sheet spill onto additional
     /// sheets instead of becoming unplaced. `sheets_used` then reports the sheet
