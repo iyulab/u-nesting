@@ -13,8 +13,26 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
+  # Publishing cannot be undone, so it waits for CI on this very commit: the
+  # push that starts this workflow starts CI beside it, not before it.
+  ci:
+    name: CI passed on this commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Wait for CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/wait-for-ci.sh
+
   publish:
     name: Publish
+    needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
