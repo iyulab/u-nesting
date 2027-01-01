@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `generate_lead_in_out`, for a contour cut in the order its vertices are stored, put the lead-in and lead-out
+  inside the part, or in the material around a hole. They are now in the waste for both cut directions, whatever
+  the order of the vertices. The arc lead-in started at the pierce point, went half a circle away and jumped back;
+  it is now a quarter circle that arrives tangent to the contour.
+
 ## [0.31.0] - 2026-12-27
 
 ### Added
