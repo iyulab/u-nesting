@@ -24,6 +24,9 @@ fn a_fill_that_tries_every_box_has_completed() {
 
 /// A fill stopped by the time limit returns the boxes it packed, and
 /// `unplaced` names what was left.
+///
+/// The boxes hold more than the container does and there are many of them, so
+/// no strategy can be done in a millisecond however fast the machine is.
 #[test]
 fn a_fill_cut_short_by_the_time_limit_keeps_what_it_packed() {
     let boxes: Vec<Geometry3D> = (0..6)
@@ -34,11 +37,11 @@ fn a_fill_cut_short_by_the_time_limit_keeps_what_it_packed() {
                 1.5,
                 1.0 + 0.2 * i as f64,
             )
-            .with_quantity(400)
+            .with_quantity(800)
         })
         .collect();
-    let total = 6 * 400;
-    let container = Boundary3D::new(60.0, 60.0, 60.0);
+    let total = 6 * 800;
+    let container = Boundary3D::new(25.0, 25.0, 25.0);
     for strategy in [
         Strategy::BottomLeftFill,
         Strategy::ExtremePoint,
