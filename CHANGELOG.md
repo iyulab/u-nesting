@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ruin-and-recreate search over maximal rectangles. The other strategies fill one sheet after another, as before.
 - Requires u-metaheur 0.22.
 
+### Fixed
+
+- Every binding: an array where an object belongs (`geometries: [["a", …]]`) was read as the object's fields in order; it is refused
+  (`malformed_input`, at its position). A polygon's `[x, y]` points are arrays as before.
+
 ## [0.31.0] - 2026-12-27
 
 ### Added

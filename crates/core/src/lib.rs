@@ -60,6 +60,8 @@ pub mod ga;
 pub mod gdrr;
 pub mod geometry;
 pub mod memory;
+#[cfg(feature = "serde")]
+mod objects_only;
 pub mod placement;
 pub mod result;
 pub mod robust;

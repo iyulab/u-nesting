@@ -717,7 +717,8 @@ mod whole {
 /// [`Error::MalformedInput`] as above.
 pub fn from_json<T: serde::de::DeserializeOwned>(json: &str) -> crate::Result<T> {
     let mut de = serde_json::Deserializer::from_str(json);
-    let value = serde_path_to_error::deserialize(&mut de).map_err(refused_at)?;
+    let value = serde_path_to_error::deserialize(crate::objects_only::ObjectsOnly(&mut de))
+        .map_err(refused_at)?;
     de.end().map_err(|e| refused(None, &e))?;
     Ok(value)
 }
@@ -731,7 +732,7 @@ pub fn from_json<T: serde::de::DeserializeOwned>(json: &str) -> crate::Result<T>
 ///
 /// [`Error::MalformedInput`] as [`from_json`].
 pub fn from_value<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> crate::Result<T> {
-    serde_path_to_error::deserialize(value).map_err(refused_at)
+    serde_path_to_error::deserialize(crate::objects_only::ObjectsOnly(value)).map_err(refused_at)
 }
 
 /// A reading refusal, at the path where it stopped.
@@ -2650,6 +2651,16 @@ mod dto_strictness_tests {
         let r: super::Request2D = super::from_json(&request("3")).expect("a whole number");
         assert_eq!(r.geometries[1].quantity, 3);
         assert_eq!(r.geometries[0].quantity, 1, "the default");
+
+        // The fields in order are not a geometry; a polygon's points are arrays.
+        let e = refused(
+            r#"{"geometries": [["a", [[0,0],[1,0],[1,1]]]], "boundary": {"width": 5, "height": 5}}"#,
+        );
+        assert_eq!(
+            super::RefusalDetails::of(&e).parameter.as_deref(),
+            Some("geometries[0]"),
+            "{e}"
+        );
 
         // Not JSON, or JSON with something after it: no field to name.
         for text in ["{", "{} {}"] {

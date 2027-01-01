@@ -123,6 +123,10 @@ p.geometries[0].quantity = 2.5
 e = refusal(() => m.solve_2d(p))
 ok(isRefusal(e, 'malformed_input') && e.parameter === 'geometries[0].quantity', `quantity 2.5: ${show(e)}`)
 p = problem()
+p.geometries.push(['b', square])
+e = refusal(() => m.solve_2d(p))
+ok(isRefusal(e, 'malformed_input') && e.parameter === 'geometries[1]', `an array as a geometry: ${show(e)}`)
+p = problem()
 p.geometries[0].quantity = -1
 e = refusal(() => m.solve_2d(p))
 ok(isRefusal(e, 'parameter_out_of_range') && e.parameter === 'geometries[0].quantity' && e.min === 1 && e.got === -1,
