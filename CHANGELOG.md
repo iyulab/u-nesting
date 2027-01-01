@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `separation` reads `multi_sheet`, which it refused: it takes the emptiest sheet away, puts its pieces down over the others and
   separates them, moving pieces from sheet to sheet, for as long as fewer sheets are found. Rectangles are first packed by a
   ruin-and-recreate search over maximal rectangles. The other strategies fill one sheet after another, as before.
-- Requires u-metaheur 0.22.
+- Requires u-metaheur 0.23.
 
 ### Fixed
 
