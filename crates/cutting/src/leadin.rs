@@ -94,22 +94,25 @@ pub fn generate_lead_in_out(
         };
     }
 
-    let tangent = compute_tangent_at_pierce(contour, pierce);
-    let outward_normal = compute_outward_normal(tangent, contour.contour_type, pierce.direction);
+    // The two differ only at a vertex: the cut arrives along one edge and leaves
+    // along the next.
+    let arriving = compute_travel_direction(contour, pierce, Side::Arriving);
+    let leaving = compute_travel_direction(contour, pierce, Side::Leaving);
+    let normal = |travel| compute_outward_normal(travel, contour.contour_type, pierce.direction);
 
     let lead_in = match config.lead_in_type {
         LeadInType::None => Vec::new(),
         LeadInType::Line => generate_line_lead_in(
             pierce.point,
-            tangent,
-            outward_normal,
+            arriving,
+            normal(arriving),
             config.lead_in_length,
             config.lead_in_angle,
         ),
         LeadInType::Arc => generate_arc_lead_in(
             pierce.point,
-            tangent,
-            outward_normal,
+            arriving,
+            normal(arriving),
             config.lead_in_length,
             config.arc_segments,
         ),
@@ -118,8 +121,8 @@ pub fn generate_lead_in_out(
     let lead_out = if config.lead_out_length > 0.0 {
         generate_line_lead_out(
             pierce.end_point,
-            tangent,
-            outward_normal,
+            leaving,
+            normal(leaving),
             config.lead_out_length,
         )
     } else {
@@ -129,51 +132,77 @@ pub fn generate_lead_in_out(
     LeadInOut { lead_in, lead_out }
 }
 
-/// Computes the tangent direction at the pierce point along the contour.
-fn compute_tangent_at_pierce(contour: &CutContour, pierce: &PierceSelection) -> (f64, f64) {
-    let n = contour.vertices.len();
+/// Which edge gives the direction of travel when the pierce is at a vertex.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Arriving,
+    Leaving,
+}
+
+/// Computes the direction the tool travels in at the pierce point.
+///
+/// The vertices may be stored in either order, so an edge is followed backward
+/// when the stored order is not the cut direction.
+fn compute_travel_direction(
+    contour: &CutContour,
+    pierce: &PierceSelection,
+    side: Side,
+) -> (f64, f64) {
+    let vertices = &contour.vertices;
+    let n = vertices.len();
     if n < 2 {
         return (1.0, 0.0); // Default direction
     }
 
-    let i = pierce.vertex_index;
-    let j = (i + 1) % n;
-    let (ax, ay) = contour.vertices[i];
-    let (bx, by) = contour.vertices[j];
+    let stored_ccw = u_nesting_core::geom::polygon::signed_area(vertices) >= 0.0;
+    let forward = stored_ccw == (pierce.direction == CutDirection::Ccw);
 
-    let dx = bx - ax;
-    let dy = by - ay;
-    let len = (dx * dx + dy * dy).sqrt();
+    // In stored order, the edge before a vertex is the one the cut arrives on
+    // when it goes forward and the one it leaves on when it goes backward.
+    let edge_before = (side == Side::Arriving) == forward;
+    let mut i = pierce.vertex_index % n;
+    if edge_before && pierce.point == vertices[i] {
+        i = (i + n - 1) % n;
+    } else if !edge_before && pierce.point == vertices[(i + 1) % n] {
+        i = (i + 1) % n;
+    }
 
-    if len < 1e-12 {
+    let (ax, ay) = vertices[i];
+    let (bx, by) = vertices[(i + 1) % n];
+    let (dx, dy) = if forward {
+        (bx - ax, by - ay)
+    } else {
+        (ax - bx, ay - by)
+    };
+    let len = dx.hypot(dy);
+
+    if len <= 0.0 {
         (1.0, 0.0)
     } else {
         (dx / len, dy / len)
     }
 }
 
-/// Computes the outward normal direction for lead-in placement.
+/// Computes the normal that points into the waste, for lead-in placement.
 ///
-/// For exterior contours (CCW): outward is to the left of the tangent
-/// For interior contours (CW): outward (into waste) is to the right
+/// `travel` is the direction the tool moves in. Going CCW the inside of the
+/// contour is on the left, going CW on the right. The waste is outside an
+/// exterior contour and inside a hole.
 fn compute_outward_normal(
-    tangent: (f64, f64),
+    travel: (f64, f64),
     contour_type: ContourType,
     direction: CutDirection,
 ) -> (f64, f64) {
-    // Left normal of tangent: (-ty, tx)
-    // Right normal of tangent: (ty, -tx)
-    let (tx, ty) = tangent;
-
+    let (tx, ty) = travel;
     match (contour_type, direction) {
-        // Exterior CCW: outward is left (away from part)
-        (ContourType::Exterior, CutDirection::Ccw) => (-ty, tx),
-        // Exterior CW: outward is right
-        (ContourType::Exterior, CutDirection::Cw) => (ty, -tx),
-        // Interior CCW: into waste is right
-        (ContourType::Interior, CutDirection::Ccw) => (ty, -tx),
-        // Interior CW: into waste is left
-        (ContourType::Interior, CutDirection::Cw) => (-ty, tx),
+        // The waste is on the right
+        (ContourType::Exterior, CutDirection::Ccw) | (ContourType::Interior, CutDirection::Cw) => {
+            (ty, -tx)
+        }
+        // The waste is on the left
+        (ContourType::Exterior, CutDirection::Cw) | (ContourType::Interior, CutDirection::Ccw) => {
+            (-ty, tx)
+        }
     }
 }
 
@@ -204,9 +233,11 @@ fn generate_line_lead_in(
 }
 
 /// Generates an arc lead-in path (quarter circle tangent to contour).
+///
+/// The arc ends at the pierce point, moving in the direction of travel.
 fn generate_arc_lead_in(
     pierce: (f64, f64),
-    _tangent: (f64, f64),
+    tangent: (f64, f64),
     outward: (f64, f64),
     radius: f64,
     segments: usize,
@@ -214,35 +245,17 @@ fn generate_arc_lead_in(
     let segments = segments.max(2);
     let center = (pierce.0 + outward.0 * radius, pierce.1 + outward.1 * radius);
 
-    // Arc from 180 degrees (opposite of outward) to pierce point (0 degrees relative)
-    // In the local frame where outward = (1, 0), pierce is at angle = PI
-    let start_angle = std::f64::consts::PI;
-    let end_angle = 0.0_f64; // NOT 2*PI, but 0.0 to go from start to pierce point
-    let angle_span = end_angle - start_angle; // -PI = clockwise quarter circle
-                                              // Actually we want a half-circle from start to pierce
-
     let mut points = Vec::with_capacity(segments + 1);
-    for i in 0..=segments {
-        let t = i as f64 / segments as f64;
-        let angle = start_angle + angle_span * t;
-
-        // Point on arc relative to center, in the frame of the outward normal
-        let local_x = angle.cos() * radius;
-        let local_y = angle.sin() * radius;
-
-        // Transform to world coordinates using outward as the x-axis
-        // outward = (ox, oy), perpendicular = (-oy, ox)
-        let perp = (-outward.1, outward.0);
-        let world_x = center.0 + local_x * outward.0 + local_y * perp.0;
-        let world_y = center.1 + local_x * outward.1 + local_y * perp.1;
-
-        points.push((world_x, world_y));
+    for i in 0..segments {
+        // Angle left to the pierce point: a quarter turn at the start.
+        let angle = std::f64::consts::FRAC_PI_2 * (1.0 - i as f64 / segments as f64);
+        let (sin_a, cos_a) = angle.sin_cos();
+        points.push((
+            center.0 - (outward.0 * cos_a + tangent.0 * sin_a) * radius,
+            center.1 - (outward.1 * cos_a + tangent.1 * sin_a) * radius,
+        ));
     }
-
-    // Ensure the last point is exactly the pierce point
-    if let Some(last) = points.last_mut() {
-        *last = pierce;
-    }
+    points.push(pierce);
 
     points
 }
@@ -404,6 +417,96 @@ mod tests {
             "Interior lead-in start should be inside hole: x={}",
             start.0
         );
+    }
+
+    fn lead_config(lead_in_type: LeadInType) -> LeadInConfig {
+        LeadInConfig {
+            lead_in_type,
+            lead_in_length: 2.0,
+            lead_out_length: 1.0,
+            ..Default::default()
+        }
+    }
+
+    /// Even-odd test, for points that are not on the boundary.
+    fn is_inside(polygon: &[(f64, f64)], (x, y): (f64, f64)) -> bool {
+        let n = polygon.len();
+        (0..n).fold(false, |inside, i| {
+            let ((ax, ay), (bx, by)) = (polygon[i], polygon[(i + 1) % n]);
+            let crosses = (ay > y) != (by > y) && x < ax + (y - ay) / (by - ay) * (bx - ax);
+            inside != crosses
+        })
+    }
+
+    /// The leads are in the waste: outside a part and inside a hole, for both
+    /// cut directions, both vertex orders, and pierces on edges and corners
+    /// (the one at (10, 10) is concave).
+    #[test]
+    fn leads_are_in_the_waste() {
+        let ccw = vec![
+            (0.0, 0.0),
+            (20.0, 0.0),
+            (20.0, 10.0),
+            (10.0, 10.0),
+            (10.0, 20.0),
+            (0.0, 20.0),
+        ];
+        let cw: Vec<_> = ccw.iter().rev().copied().collect();
+
+        for vertices in [ccw, cw] {
+            for contour_type in [ContourType::Exterior, ContourType::Interior] {
+                let mut contour = make_square_contour(0, 1.0, contour_type);
+                contour.vertices = vertices.clone();
+                let n = vertices.len();
+                for edge in 0..n {
+                    let (a, b) = (vertices[edge], vertices[(edge + 1) % n]);
+                    let middle = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+                    for point in [a, middle, b] {
+                        for direction in [CutDirection::Ccw, CutDirection::Cw] {
+                            for lead_in_type in [LeadInType::Line, LeadInType::Arc] {
+                                let pierce = make_pierce(point, edge, direction);
+                                let leads = generate_lead_in_out(
+                                    &contour,
+                                    &pierce,
+                                    &lead_config(lead_in_type),
+                                );
+                                for p in [leads.lead_in[0], leads.lead_out[1]] {
+                                    assert_eq!(
+                                        is_inside(&vertices, p),
+                                        contour_type == ContourType::Interior,
+                                        "{contour_type:?} {direction:?} {lead_in_type:?} \
+                                         pierced at {point:?}: {p:?}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The arc arrives at the pierce point along the contour, in the direction
+    /// of the cut, and has no jump in it.
+    #[test]
+    fn arc_lead_in_is_tangent_to_the_contour() {
+        let contour = make_square_contour(0, 10.0, ContourType::Exterior);
+        let pierce = make_pierce((0.0, -5.0), 0, CutDirection::Ccw);
+        let config = LeadInConfig {
+            arc_segments: 90,
+            ..lead_config(LeadInType::Arc)
+        };
+        let arc = generate_lead_in_out(&contour, &pierce, &config).lead_in;
+
+        // A quarter circle of radius 2 below the bottom edge, cut toward +x.
+        assert!((arc[0].0 - (-2.0)).abs() < 1e-10 && (arc[0].1 - (-7.0)).abs() < 1e-10);
+        let step = std::f64::consts::PI / 90.0;
+        for pair in arc.windows(2) {
+            let length = (pair[1].0 - pair[0].0).hypot(pair[1].1 - pair[0].1);
+            assert!((length - step).abs() < 1e-4, "step of {length}");
+        }
+        let (from, to) = (arc[89], arc[90]);
+        assert!(to.0 > from.0 && (to.1 - from.1).abs() < 0.01 * (to.0 - from.0));
     }
 
     #[test]
