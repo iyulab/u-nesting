@@ -71,8 +71,8 @@ A test dataset with **9 different polygon shapes** and **50 total pieces** on a 
 
 ```toml
 [dependencies]
-u-nesting = "0.31"                                   # 2D + 3D (default features)
-u-nesting = { version = "0.31", default-features = false, features = ["d2"] }  # 2D only
+u-nesting = "0.32"                                   # 2D + 3D (default features)
+u-nesting = { version = "0.32", default-features = false, features = ["d2"] }  # 2D only
 ```
 
 Features: `d2` and `d3` (default) select the dimensions, `cutting` adds cutting
@@ -432,7 +432,7 @@ knows any, upright or fixed, so a box with only some sides allowed was held
 upright. The packings are valid for the problems, but the figures are not
 comparable with published ones, which use the wider choice.
 
-Conditions: January 2027, development version after 0.31.0, AMD Ryzen 5 3500U,
+Conditions: January 2027, development version of 0.32.0, AMD Ryzen 5 3500U,
 Windows 11, one thread per run, four runs at a time, one run per problem (seed 1).
 Every packing passed `check_packing`. `cargo run --release -p u-nesting-benchmark
 --example container_loading` runs a file.
@@ -481,7 +481,7 @@ With `gravity` `ep` needs 755.2 bins, with `stability` 764.2.
 
 Conditions: December 2026, development version of 0.31.0, AMD Ryzen 5 3500U, Windows 11,
 one thread per run, five runs at a time, one run per instance and strategy, at
-most 10 s for an instance (`block`: three days later, the version after 0.31.0, four
+most 10 s for an instance (`block`: three days later, the development version of 0.32.0, four
 runs at a time). Every packing was checked by a separate script (each
 box once, inside the bin, no overlap, support where asked); none failed.
 PackingSolver is its Windows release build of 26 December 2026, each run held to

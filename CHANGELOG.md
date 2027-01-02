@@ -7,11 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.0] - 2027-01-02
+
 ### Added
 
 - The NuGet, npm and Python packages carry `LICENSE` and `THIRD-PARTY-NOTICES`: the crates compiled into the native libraries
   and the WebAssembly module, with their licence texts, taken from the build being packed.
-
 - A 3D strategy, `block` (Rust `Strategy::BlockBuilding`, .NET `Strategy3D.BlockBuilding`): it sets equal boxes down
   together, a grid of them at a time, in the largest empty spaces of the container, and fills the container many times
   (Parreño, Alvarez-Valdés, Tamarit & Oliveira 2008). It packs for volume, where `ga`, `brkga` and `sa` pack for the
