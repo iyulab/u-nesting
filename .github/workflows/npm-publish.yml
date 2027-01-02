@@ -42,7 +42,7 @@ jobs:
         run: bash scripts/check-version-consistency.sh
 
 
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: stable
           targets: wasm32-unknown-unknown
@@ -54,7 +54,7 @@ jobs:
       # wasm-pack at a fixed version, its download checked against the hash in
       # the action's manifest -- not the installer script, which fetched
       # whatever was latest at run time.
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2
         with:
           tool: wasm-pack@0.15.0
 
@@ -77,7 +77,7 @@ jobs:
           # Copy README
           cp ../../../npm/README.md . 2>/dev/null || cp ../../../README.md .
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '20'
           registry-url: 'https://registry.npmjs.org'
