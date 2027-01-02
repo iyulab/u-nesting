@@ -42,6 +42,9 @@ const BRKGA_POPULATION: usize = 50;
 /// [`Config::max_generations`] unset.
 const BRKGA_GENERATIONS: u32 = 100;
 
+/// The fills of block building a search is held to.
+const FLOOR_BLOCK_FILLS: u64 = 20;
+
 /// 3D bin packing solver.
 pub struct Packer3D {
     config: Config,
@@ -332,6 +335,11 @@ impl Packer3D {
         self.cancelled.store(false, Ordering::Relaxed);
         let start = Timer::now();
 
+        // The strategies see the sides of a box in one order, so the order the
+        // caller wrote them in cannot decide the packing.
+        let written = geometries;
+        let in_order: Vec<Geometry3D> = written.iter().map(Geometry3D::sides_in_order).collect();
+        let geometries = in_order.as_slice();
         let mut result = self.run_strategy(geometries, boundary, progress)?;
 
         // What the packing leaves short follows from the packing.
@@ -341,6 +349,7 @@ impl Packer3D {
         result.total_requested = geometries.iter().map(|g| g.quantity()).sum();
 
         self.classify_unplaced(&mut result, geometries, boundary);
+        as_written(&mut result, written, geometries);
         // The solve's time, not its search's: a search starts after its
         // greedy start, and the limit covers all of it.
         result.computation_time_ms = start.elapsed_ms();
@@ -456,26 +465,42 @@ impl Packer3D {
         })
     }
 
-    /// Returns the search's packing unless a simple fill -- the layer fill it
-    /// started from, or the extreme-point fill -- packs better: more boxes,
-    /// then a higher utilization.
+    /// The fills a search is held to beside the layer fill it starts from: the
+    /// extreme-point fill and a few fills of block building. They run before
+    /// the search and out of the same time limit.
+    fn simple_fills(
+        &self,
+        geometries: &[Geometry3D],
+        boundary: &Boundary3D,
+        started: &Timer,
+    ) -> Result<[SolveResult<f64>; 2]> {
+        let with_time_left = || Self {
+            config: Config {
+                time_limit_ms: self
+                    .search_time_limit(started)
+                    .map_or(0, |left| left.as_millis() as u64),
+                max_iterations: Some(FLOOR_BLOCK_FILLS),
+                stagnation_limit: None,
+                ..self.config.clone()
+            },
+            cancelled: self.cancelled.clone(),
+        };
+        Ok([
+            with_time_left().extreme_point(geometries, boundary, None)?,
+            with_time_left().block_building(geometries, boundary, None),
+        ])
+    }
+
+    /// Returns the search's packing unless one of `fills` packs better: more
+    /// boxes, then a higher utilization.
     ///
     /// A search can stop, on a small population, generation or time budget,
     /// at a packing worse than the one pass of a simple fill; flooring it here
     /// means a search never returns less. A tie keeps the search's packing.
     fn not_worse_than_fills(
-        &self,
         search: SolveResult<f64>,
-        geometries: &[Geometry3D],
-        boundary: &Boundary3D,
-        layer_fill: SolveResult<f64>,
+        fills: impl IntoIterator<Item = SolveResult<f64>>,
     ) -> SolveResult<f64> {
-        let fills = [
-            Some(layer_fill),
-            self.extreme_point(geometries, boundary, None).ok(),
-        ]
-        .into_iter()
-        .flatten();
         search.floored_at(fills, |a, b| {
             let (pa, pb) = (a.placements.len(), b.placements.len());
             pa > pb || (pa == pb && a.utilization > b.utilization + 1e-9)
@@ -494,6 +519,7 @@ impl Packer3D {
     ) -> Result<SolveResult<f64>> {
         let started = Timer::now();
         let fill = self.layer_fill(geometries, boundary, progress);
+        let simple = self.simple_fills(geometries, boundary, &started)?;
         let mut ga_config = self.ga_config();
         ga_config.time_limit = self.search_time_limit(&started);
         let result = run_ga_packing(
@@ -505,7 +531,10 @@ impl Packer3D {
             Some(&fill.placements),
             progress,
         )?;
-        Ok(self.not_worse_than_fills(result, geometries, boundary, fill))
+        Ok(Self::not_worse_than_fills(
+            result,
+            simple.into_iter().chain([fill]),
+        ))
     }
 
     /// BRKGA (Biased Random-Key Genetic Algorithm) based packing optimization.
@@ -520,6 +549,7 @@ impl Packer3D {
     ) -> Result<SolveResult<f64>> {
         let started = Timer::now();
         let fill = self.layer_fill(geometries, boundary, progress);
+        let simple = self.simple_fills(geometries, boundary, &started)?;
         let mut brkga_config = self.brkga_config();
         brkga_config.time_limit = self.search_time_limit(&started);
         let result = run_brkga_packing(
@@ -531,7 +561,10 @@ impl Packer3D {
             Some(&fill.placements),
             progress,
         )?;
-        Ok(self.not_worse_than_fills(result, geometries, boundary, fill))
+        Ok(Self::not_worse_than_fills(
+            result,
+            simple.into_iter().chain([fill]),
+        ))
     }
 
     /// Simulated Annealing based packing optimization.
@@ -546,6 +579,7 @@ impl Packer3D {
     ) -> Result<SolveResult<f64>> {
         let started = Timer::now();
         let fill = self.layer_fill(geometries, boundary, progress);
+        let simple = self.simple_fills(geometries, boundary, &started)?;
         let mut sa_config = SaConfig::default()
             // The objective is `100 x placed share + 10 x utilisation`, so a layout a
             // few percent worse differs by a few tenths: a temperature of 100 down to
@@ -576,7 +610,10 @@ impl Packer3D {
             Some(&fill.placements),
             progress,
         )?;
-        Ok(self.not_worse_than_fills(result, geometries, boundary, fill))
+        Ok(Self::not_worse_than_fills(
+            result,
+            simple.into_iter().chain([fill]),
+        ))
     }
 
     /// Block building: grids of equal boxes in the largest empty spaces, over
@@ -693,6 +730,27 @@ impl Packer3D {
         );
 
         Ok(result)
+    }
+}
+
+/// Gives each placement the orientation index that turns the box as the caller
+/// `written` it, in place of the one that turns it with its sides `in_order`.
+fn as_written(result: &mut SolveResult<f64>, written: &[Geometry3D], in_order: &[Geometry3D]) {
+    let by_id: std::collections::HashMap<&str, Vec<usize>> = written
+        .iter()
+        .zip(in_order)
+        .map(|(w, o)| {
+            let index = |k| {
+                w.orientation_of(o.dimensions_for_orientation(k))
+                    .expect("both forms of a box take the same sizes")
+            };
+            let indices = (0..o.allowed_orientations().len()).map(index).collect();
+            (w.id().as_str(), indices)
+        })
+        .collect();
+    for p in &mut result.placements {
+        let indices = &by_id[p.geometry_id.as_str()];
+        p.rotation_index = Some(indices[p.rotation_index.unwrap_or(0)]);
     }
 }
 

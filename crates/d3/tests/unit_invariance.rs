@@ -39,6 +39,17 @@ fn solve(strategy: Strategy, scale: f64) -> SolveResult<f64> {
         .expect("the request is valid")
 }
 
+/// 0.1 + 0.1 + 0.1 is more than 0.3 in binary.
+#[test]
+fn a_row_that_fills_the_container_exactly_fits() {
+    let boxes = [Geometry3D::new("A", 0.1, 0.1, 0.1).with_quantity(27)];
+    let config = Config::default().with_strategy(Strategy::BottomLeftFill);
+    let result = Packer3D::new(config)
+        .solve(&boxes, &Boundary3D::new(0.3, 0.3, 0.3))
+        .expect("the request is valid");
+    assert_eq!(result.placements.len(), 27);
+}
+
 #[test]
 fn every_strategy_packs_the_same_in_any_unit() {
     for strategy in [

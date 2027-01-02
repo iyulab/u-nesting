@@ -46,6 +46,43 @@ fn equal_boxes_that_tile_the_container_fill_it() {
 }
 
 #[test]
+fn copies_of_one_box_are_cut_from_the_room() {
+    let container = Boundary3D::new(405.0, 265.0, 190.0);
+    let of = |n: usize, mass: f64| {
+        [Geometry3D::new("a", 93.0, 38.0, 54.0)
+            .with_quantity(n)
+            .with_mass(mass)]
+    };
+    let one = || config().with_max_iterations(1);
+    let full = pack(one(), &of(200, 1.0), &container);
+    assert!(full.placements.len() >= 102, "{}", full.placements.len());
+
+    // As many as were asked for, or as the mass limit lets in, and no more.
+    for n in 95..=102 {
+        assert!(pack(one(), &of(n, 1.0), &container).all_placed(), "{n}");
+    }
+    let limited = container.clone().with_max_mass(300.0);
+    assert_eq!(pack(one(), &of(200, 3.0), &limited).placements.len(), 100);
+
+    // Spacing and margin are kept: the same room, and a gap after each box.
+    let apart = one().with_spacing(2.0).with_margin(3.0);
+    let boxes = of(200, 1.0);
+    let result = pack(apart, &boxes, &container);
+    let rules = PackingRules {
+        spacing: 2.0,
+        margin: 3.0,
+    };
+    let violations = check_packing(
+        &boxes,
+        &container,
+        &rules,
+        &result.placements,
+        &result.unplaced,
+    );
+    assert!(violations.is_empty(), "{violations:?}");
+}
+
+#[test]
 fn it_packs_for_volume_where_the_other_searches_count_boxes() {
     let boxes = [
         Geometry3D::new("small", 3.0, 3.0, 3.0).with_quantity(27),

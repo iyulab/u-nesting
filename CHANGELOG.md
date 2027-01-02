@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- 3D: the order in which the sides of a box are written no longer changes the packing, whichever strategy runs: boxes with
+  the same sides are the same problem. `ep` put a box down in the first of its orientations that fitted, so for one kind of
+  box written in six ways it packed from 72 to 98; it now fills the container once per order of preference, up to six
+  times, and keeps the fill with the most boxes. Packings of boxes that may be turned change; `fixed` ones do not.
+- `block` starts copies of a single geometry from a cutting pattern, the room cut straight through again and again, unless
+  the container asks for `gravity` or `stability`.
+- `ga`, `brkga` and `sa` in 3D never return a packing worse than a short run of `block`. That run and the `ep` fill they are held to
+  come out of `time_limit_ms`; the `ep` fill used to run after it.
 - `separation` reads `multi_sheet`, which it refused: it takes the emptiest sheet away, puts its pieces down over the others and
   separates them, moving pieces from sheet to sheet, for as long as fewer sheets are found. Rectangles are first packed by a
   ruin-and-recreate search over maximal rectangles. The other strategies fill one sheet after another, as before.
@@ -27,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `blf` in 3D refused a box that fills the rest of a row, a layer or the height exactly when the sum of the sizes rounds to a
+  hair more than the container: 0.1 three times in 0.3.
 - Every binding: an array where an object belongs (`geometries: [["a", …]]`) was read as the object's fields in order; it is refused
   (`malformed_input`, at its position). A polygon's `[x, y]` points are arrays as before.
 

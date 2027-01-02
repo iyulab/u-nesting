@@ -238,12 +238,15 @@ not covered here):
 
 | Algorithm | Description |
 |-----------|-------------|
-| **Extreme Point** (`ep`) | Placement at extreme points |
+| **Extreme Point** (`ep`) | Placement at extreme points, once per order of preference among the orientations |
 | **Block Building** (`block`) | Blocks of equal boxes in the largest empty spaces, over many fills; packs for volume |
 | **Layer Packing** (`blf`) | Layer-based bottom-up placement |
 | **Genetic Algorithm** (`ga`) | Sequence and orientation optimization |
 | **BRKGA** (`brkga`) | Random-key encoding with elite inheritance |
 | **Simulated Annealing** (`sa`) | Temperature-based neighborhood search |
+
+To see how many boxes of one size a container takes, use `block`. The order in
+which the sides of a box are written changes no packing.
 
 ## Configuration
 
@@ -412,23 +415,24 @@ container's volume filled, with 5 s for each problem:
 
 | Strategy | Filled | with `stability` |
 |----------|--------|------------------|
-| `block` | 92.9 % | 92.7 % |
-| `ep` | 81.5 % | 78.2 % |
-| `brkga` | 73.0 % | |
-| `ga` | 72.0 % | |
-| `sa` | 69.6 % | |
-| `blf` | 56.1 % | |
+| `block` | 92.9 % | 92.6 % |
+| `brkga` | 88.2 % | |
+| `ga` | 88.1 % | |
+| `sa` | 87.4 % | |
+| `ep` | 83.6 % | 81.2 % |
+| `blf` | 59.7 % | |
 
 `block` filled more than every other strategy in each of the seven files. `ep` and
-`blf` are single passes and took less than 0.1 s. `ga`, `brkga` and `sa` pack for the
-number of boxes, not for volume.
+`blf` do not search and took 0.2 s at most. `ga`, `brkga` and `sa` pack for the
+number of boxes, not for volume, and return a short run of `block` where their own
+packing holds less.
 
 The problems say of each side of a box whether it may stand upright. The packer
 knows any, upright or fixed, so a box with only some sides allowed was held
 upright. The packings are valid for the problems, but the figures are not
 comparable with published ones, which use the wider choice.
 
-Conditions: December 2026, development version after 0.31.0, AMD Ryzen 5 3500U,
+Conditions: January 2027, development version after 0.31.0, AMD Ryzen 5 3500U,
 Windows 11, one thread per run, four runs at a time, one run per problem (seed 1).
 Every packing passed `check_packing`. `cargo run --release -p u-nesting-benchmark
 --example container_loading` runs a file.

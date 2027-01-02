@@ -75,6 +75,7 @@ mod block_building;
 pub mod boundary;
 pub mod brkga_packing;
 pub mod check;
+mod cutting;
 pub mod extreme_point;
 pub mod ga_packing;
 pub mod geometry;

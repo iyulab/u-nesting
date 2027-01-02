@@ -11,6 +11,9 @@
 //! fill the rest again, and each draws how far from the largest block it may
 //! choose.
 //!
+//! Copies of a single geometry that need no support start from a cutting
+//! pattern ([`crate::cutting`]) where that holds more than the first fill.
+//!
 //! It packs for *volume*: of two packings the one that fills more of the
 //! container is better, and of two that fill the same, the one with more
 //! boxes. The other searches count boxes first.
@@ -26,6 +29,7 @@
 //! asks for them.
 
 use crate::boundary::Boundary3D;
+use crate::cutting::cutting_pattern;
 use crate::geometry::Geometry3D;
 use crate::packing_utils::build_unplaced_list;
 use crate::support::{is_supported, required_base, vertical_spacing, Extent};
@@ -430,6 +434,49 @@ impl Builder {
         }
     }
 
+    /// The container filled by straight cuts, as far as the copies and the mass
+    /// limit go: for one kind of box that needs nothing under it.
+    fn cut(&self) -> Option<Fill> {
+        let [kind] = self.kinds.as_slice() else {
+            return None;
+        };
+        if self.base.is_some() {
+            return None;
+        }
+        let room = std::array::from_fn(|k| self.hi[k] - self.lo[k]);
+        let cells: Vec<[f64; 3]> = kind.turns.iter().map(|t| t.cell).collect();
+        let mut fill = self.empty();
+        for (turn, [x, y, z], corner) in cutting_pattern(room, &cells, self.eps)? {
+            let corner: [f64; 3] = std::array::from_fn(|k| self.lo[k] + corner[k]);
+            // What is left of the copies may end inside the grid: its full
+            // layers, then the full rows of the next, then part of a row.
+            let n = self.available(&fill, 0).min(x * y * z);
+            let (layers, rest) = (n / (x * y), n % (x * y));
+            for (count, step) in [
+                ([x, y, layers], [0, 0]),
+                ([x, rest / x, 1], [0, layers]),
+                ([rest % x, 1, 1], [rest / x, layers]),
+            ] {
+                if count.contains(&0) {
+                    continue;
+                }
+                let mut at = corner;
+                at[1] += step[0] as f64 * cells[turn][1];
+                at[2] += step[1] as f64 * cells[turn][2];
+                self.set_down(
+                    &mut fill,
+                    Block {
+                        kind: 0,
+                        turn,
+                        count,
+                        at,
+                    },
+                );
+            }
+        }
+        Some(fill)
+    }
+
     /// Fills the container after the blocks in `kept`, until nothing more goes
     /// in or `stop` -- asked before each block -- answers a reason.
     fn fill(
@@ -538,6 +585,11 @@ pub(crate) fn run_block_building(
     let nothing = builder.empty();
     let (mut best, stopped) =
         builder.fill(&[], &greedy, &mut rng, || stop(Some(report(0, &nothing))));
+    if stopped.is_none() && best.boxes < builder.total {
+        if let Some(cut) = builder.cut().filter(|cut| cut.boxes > best.boxes) {
+            best = cut;
+        }
+    }
     let mut fills = 1;
     let mut last_gain = 1;
     let stop_reason = loop {

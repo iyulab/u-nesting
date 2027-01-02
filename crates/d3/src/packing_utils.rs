@@ -152,15 +152,14 @@ impl<'a> LayerFill<'a> {
     /// An empty container, its usable space inset by `config.margin`.
     pub fn new(boundary: &'a Boundary3D, config: &Config) -> Self {
         let margin = config.margin;
+        // A row that fills the container exactly may sum to a hair more.
+        let size = boundary.dimensions();
+        let wall = 1e-10 * size.max() - margin;
         Self {
             boundary,
             margin,
             spacing: config.spacing,
-            max: [
-                boundary.width() - margin,
-                boundary.depth() - margin,
-                boundary.height() - margin,
-            ],
+            max: [size.x + wall, size.y + wall, size.z + wall],
             cursor: LayerCursor {
                 x: margin,
                 y: margin,
@@ -361,16 +360,13 @@ impl<'a> LayerFill<'a> {
         if !self.mass_allows(geom) {
             return false;
         }
-        let score = |spot: &LayerSpot, height: f64| {
-            spot.z * 1_000_000.0 + spot.y * 1000.0 + spot.x + height * 0.1
-        };
-        let mut best: Option<(usize, LayerSpot, f64)> = None;
+        let mut best: Option<(usize, LayerSpot, [f64; 4])> = None;
         for orientation in 0..geom.allowed_orientations().len() {
             let dims = geom.dimensions_for_orientation(orientation);
             if let Some(spot) = self.spot([dims.x, dims.y, dims.z]) {
-                let s = score(&spot, dims.z);
-                if best.is_none_or(|(_, _, b)| s < b) {
-                    best = Some((orientation, spot, s));
+                let rank = [spot.z, spot.y, spot.x, dims.z];
+                if best.is_none_or(|(_, _, b)| rank < b) {
+                    best = Some((orientation, spot, rank));
                 }
             }
         }

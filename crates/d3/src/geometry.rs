@@ -158,6 +158,27 @@ impl Geometry3D {
         [AXES[a], AXES[b], AXES[c]].iter().collect()
     }
 
+    /// The same box with the sides its constraint lets trade places written
+    /// shortest first: every way of writing one box gives one of these.
+    pub(crate) fn sides_in_order(&self) -> Self {
+        let free = match self.orientation {
+            OrientationConstraint::Any => 3,
+            OrientationConstraint::Upright => 2,
+            OrientationConstraint::Fixed => 0,
+        };
+        let mut sides: [f64; 3] = self.dimensions.into();
+        sides[..free].sort_unstable_by(f64::total_cmp);
+        Self {
+            dimensions: sides.into(),
+            ..self.clone()
+        }
+    }
+
+    /// The first orientation that gives this box the size `dims`.
+    pub(crate) fn orientation_of(&self, dims: Vector3<f64>) -> Option<usize> {
+        (0..self.allowed_orientations().len()).find(|&o| self.dimensions_for_orientation(o) == dims)
+    }
+
     /// Returns dimensions for a given orientation index.
     pub fn dimensions_for_orientation(&self, orientation: usize) -> Vector3<f64> {
         let orientations = self.allowed_orientations();

@@ -489,10 +489,93 @@ pub enum EpSelectionStrategy {
 /// Result of EP packing: (geometry_id, instance, position, orientation).
 pub type EpPlacement = (String, usize, Vector3<f64>, usize);
 
-/// Runs EP-based packing, largest box first. `stop` is asked before each box;
-/// once it answers `true` the boxes placed so far are the result.
+/// The orders in which a fill may try the orientations of a box: each ranks
+/// them by the extent along one axis, then a second, then the third, longest
+/// first.
+const AXIS_ORDERS: [[usize; 3]; 6] = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+];
+
+/// The orientations of `geom` in the order `axes` ranks them, one per size.
+fn ranked_orientations(geom: &Geometry3D, axes: [usize; 3]) -> Vec<usize> {
+    let mut sizes: Vec<(usize, Vector3<f64>)> = Vec::new();
+    for o in 0..geom.allowed_orientations().len() {
+        let dims = geom.dimensions_for_orientation(o);
+        if sizes.iter().all(|(_, d)| *d != dims) {
+            sizes.push((o, dims));
+        }
+    }
+    sizes.sort_by(|(_, a), (_, b)| {
+        axes.iter()
+            .map(|&k| b[k].total_cmp(&a[k]))
+            .find(|o| o.is_ne())
+            .unwrap_or(Ordering::Equal)
+    });
+    sizes.into_iter().map(|(o, _)| o).collect()
+}
+
+/// Runs EP-based packing, largest box first, and returns the placements and
+/// the share of the container they fill. `stop` is asked before each box; once
+/// it answers `true` the boxes placed so far are the result.
+///
+/// A box goes down in the first of its orientations that fits somewhere, so
+/// which is tried first decides much of the packing. The container is filled
+/// once per order of preference, six at most, and the fill with the most
+/// boxes is kept, of those the fullest, of those the first. Boxes that may not
+/// be turned are filled once.
 pub fn run_ep_packing(
     geometries: &[Geometry3D],
+    boundary: &Boundary3D,
+    margin: f64,
+    spacing: f64,
+    max_mass: Option<f64>,
+    mut stop: impl FnMut() -> bool,
+) -> (Vec<EpPlacement>, f64) {
+    let total: usize = geometries.iter().map(Geometry::quantity).sum();
+    let mut tried: Vec<Vec<Vec<usize>>> = Vec::new();
+    let mut best: (Vec<EpPlacement>, f64) = (Vec::new(), 0.0);
+    for axes in AXIS_ORDERS {
+        let order: Vec<Vec<usize>> = geometries
+            .iter()
+            .map(|g| ranked_orientations(g, axes))
+            .collect();
+        if tried.contains(&order) {
+            continue;
+        }
+        let mut stopped = false;
+        let fill = fill_once(
+            geometries,
+            &order,
+            boundary,
+            margin,
+            spacing,
+            max_mass,
+            || {
+                stopped = stop();
+                stopped
+            },
+        );
+        let (boxes, most) = (fill.0.len(), best.0.len());
+        if boxes > most || (boxes == most && fill.1 > best.1 + 1e-9) {
+            best = fill;
+        }
+        if stopped || best.0.len() == total {
+            break;
+        }
+        tried.push(order);
+    }
+    best
+}
+
+/// One fill, trying the orientations of each geometry in its `order`.
+fn fill_once(
+    geometries: &[Geometry3D],
+    order: &[Vec<usize>],
     boundary: &Boundary3D,
     margin: f64,
     spacing: f64,
@@ -526,18 +609,11 @@ pub fn run_ep_packing(
             }
         }
 
-        // Try each orientation
-        let mut placed = false;
-        for orientation in 0..geom.allowed_orientations().len() {
+        for &orientation in &order[geom_idx] {
             if let Some(position) = eps.try_place(geom, instance, orientation) {
                 placements.push((geom.id().clone(), instance, position, orientation));
-                placed = true;
                 break;
             }
-        }
-
-        if !placed {
-            // Could not place this item
         }
     }
 
